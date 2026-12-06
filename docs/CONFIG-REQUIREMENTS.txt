@@ -1,10 +1,16 @@
 Configuration Requirements: Karate + Kafka + PostgreSQL Test Automation
 
-  Item              Value
-  ----------------- -------------------------------------------------------------------------------
-  Project           test-automation-kafka-karate
-  Document status   Draft v0.1: waiting for the project settings (config screenshot from VS Code)
-  Date              2026-12-06
+  -------------------------------------------------------------------------------------------------------------
+  Item                                                   Value
+  ------------------------------------------------------ ------------------------------------------------------
+  Project                                                test-automation-kafka-karate (to run inside
+                                                         uk-internal-uk-eu-linking-service)
+
+  Document status                                        Draft v0.2: project structure received (IntelliJ
+                                                         screenshot); Kafka and database values still needed
+
+  Date                                                   2026-12-06
+  -------------------------------------------------------------------------------------------------------------
 
 Values marked TBD come from the project settings the owner will supply. Everything else is a requirement on
 how the test framework reads and uses those settings.
@@ -32,6 +38,67 @@ Out of scope
 
 -   Starting or provisioning Kafka or PostgreSQL (the suite uses running instances)
 -   Application code under test
+
+2a. Host project (from the screenshot, 2026-12-06)
+
+The suite does not run as its own repository. It sits inside an existing multi-module Gradle project:
+
+    uk-internal-uk-eu-linking-service/        root Gradle build (branch ELS-17-build-...)
+      .gitattributes  .gitignore
+      build.gradle  settings.gradle  gradle.properties
+      gradlew  gradlew.bat  gradle/wrapper/
+      linking-service-api/                    application module (service under test)
+      linking-service-spec/                   specification module (API / message contracts)
+      tests/
+        karate-kafka-gradle/                  this test suite
+          build.gradle  README.md
+          src/test/java/karate/KarateRunner.java
+          src/test/resources/features/.gitkeep
+
+Observed: tests/karate-kafka-gradle has its own build.gradle but no settings.gradle, gradlew or gradle/wrapper
+of its own, so it is built by the root project’s Gradle build.
+
+2b. Integration requirements
+
+  -------------------------------------------------------------------------------------------------------------
+  ID                                                     Requirement
+  ------------------------------------------------------ ------------------------------------------------------
+  INT-01                                                 The root settings.gradle includes the suite,
+                                                         e.g. include 'tests:karate-kafka-gradle', so
+                                                         ./gradlew :tests:karate-kafka-gradle:test runs it from
+                                                         the root.
+
+  INT-02                                                 The suite uses the root Gradle wrapper. No second
+                                                         wrapper or settings.gradle inside
+                                                         tests/karate-kafka-gradle.
+
+  INT-03                                                 The Karate tests do not run in the normal root
+                                                         ./gradlew build / test (they need live Kafka and
+                                                         PostgreSQL). They run only when called explicitly, or
+                                                         with a flag such as -PkarateTests.
+
+  INT-04                                                 The suite’s Java version matches the root build
+                                                         (currently Java 21 in the suite’s build.gradle; root
+                                                         value TBD).
+
+  INT-05                                                 Dependency versions (Karate, kafka-clients, PostgreSQL
+                                                         driver) are aligned with the versions the service
+                                                         uses, preferably taken from gradle.properties or the
+                                                         root build instead of being repeated. Root values TBD.
+
+  INT-06                                                 Kafka, database and topic settings for the tests are
+                                                         taken from the same values the service uses
+                                                         (linking-service-api application config), so tests and
+                                                         service always point at the same environment.
+
+  INT-07                                                 If linking-service-spec defines the message contracts
+                                                         (JSON Schema, Avro, OpenAPI/AsyncAPI), the tests build
+                                                         their messages and checks from those files rather than
+                                                         from copies. To confirm.
+
+  INT-08                                                 The root .gitignore covers
+                                                         tests/karate-kafka-gradle/build/.
+  -------------------------------------------------------------------------------------------------------------
 
 3. Configuration sources
 
@@ -209,8 +276,27 @@ build.gradle (already noted there as a comment).
 5.  Which PostgreSQL tables and columns show that a message was processed?
 6.  May the tests write and clean up data in the database, or only read?
 7.  Will the suite run in CI? If yes, which CI and how are secrets provided there?
+8.  Should the Karate tests be part of the root build, or run only on demand (INT-03)?
+9.  Does linking-service-spec hold the Kafka message schemas the tests should use (INT-07)?
 
 Appendix A: Project settings received
 
-To be filled from the config screenshot (VS Code) the project owner provides. Each value will be copied into
-the TBD cells above, with secrets replaced by their environment variable names.
+  ------------------------------------------------------------------------------------------------------------------
+  Date                                 What was received                        Used for
+  ------------------------------------ ---------------------------------------- ------------------------------------
+  2026-12-06                           IntelliJ screenshot of the project tree  Sections 2a and 2b. It shows no
+                                       and                                      Kafka, topic or database values.
+                                       tests/karate-kafka-gradle/build.gradle   
+
+  ------------------------------------------------------------------------------------------------------------------
+
+Still needed (screenshots or pasted text, with passwords and keys blurred or removed):
+
+1.  linking-service-api/src/main/resources/application.yml (or application.properties) and any
+    application-<env>.yml: Kafka brokers, security, topics, consumer group, datasource URL and user.
+2.  Root settings.gradle: current modules, to add the test suite (INT-01).
+3.  Root build.gradle and gradle.properties: Java version and library versions (INT-04, INT-05).
+4.  Contents of linking-service-spec: the message and API contract files (INT-07).
+5.  A docker-compose.yml or local setup, if the team uses one for Kafka and PostgreSQL.
+
+Each value will be copied into the TBD cells above, with secrets replaced by their environment variable names.
