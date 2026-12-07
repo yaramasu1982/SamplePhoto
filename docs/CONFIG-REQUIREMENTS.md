@@ -3,13 +3,54 @@
 | Item | Value |
 |---|---|
 | Project | test-automation-kafka-karate (to run inside `uk-internal-uk-eu-linking-service`) |
-| Document status | **Draft v0.2**: project structure received (IntelliJ screenshot); Kafka and database values still needed |
-| Date | 2026-12-06 |
+| Document status | **Draft v0.3**: project summary and decisions added; Kafka and database values still needed |
+| Date | 2026-12-07 (v0.1 and v0.2: 2026-12-06) |
 
 Values marked **`TBD`** come from the project settings the owner will supply. Everything else is a
 requirement on how the test framework reads and uses those settings.
 
 ---
+
+## 0. Project summary (from the team, 2026-12-07)
+
+The linking service **consumes messages from a Kafka topic and calls the EU linking service**. It
+also exposes its own endpoints and validates messages. It runs on **AWS**; which AWS service hosts it
+is not decided yet.
+
+### 0.1 Decisions and their status
+
+| ID | Topic | Decision | Status |
+|---|---|---|---|
+| DEC-01 | Hosting | AWS. Compute service (e.g. ECS, EKS, Lambda) not chosen. | Open |
+| DEC-02 | Kafka in AWS | AWS MSK is the likely option (implied by the schema registry discussion). | To confirm |
+| DEC-03 | Build tool | Maven or Gradle. Maven is more declarative but less customisable. The current project and this suite already use Gradle. | Open |
+| DEC-04 | Message format | Standardise on **Avro**. | Agreed |
+| DEC-05 | Schema registry | Explore using one, possibly an AWS option that works with MSK. | To explore |
+| DEC-06 | Java version | Start on **Java 21** (team knows it, works with current Spring Boot). | Agreed |
+| DEC-07 | Java upgrade | Consider **Java 25** later (Spring 7, Jackson 3), weighing the client's wish for the latest version against the organisation's current LTS version. | Future |
+| DEC-08 | Local environment | **Podman** with Kafka and PostgreSQL installed locally. Separate task. | Agreed |
+
+### 0.2 Initial tasks
+
+| ID | Task |
+|---|---|
+| TASK-01 | Get access to the GitHub repository. |
+| TASK-02 | Get access to AWS. |
+| TASK-03 | Set up a basic application with dependencies for exposing endpoints, connecting to Kafka and doing validations. |
+| TASK-04 | Separate task: set up Podman and run Kafka and PostgreSQL locally. |
+| TASK-05 | Agree the Avro schemas and choose the schema registry. |
+
+### 0.3 What this means for the test configuration
+
+| ID | Requirement |
+|---|---|
+| PRJ-01 | Besides Kafka and PostgreSQL, the suite needs the address of the **EU linking service** (or a stub of it) for each environment, so tests can check that consuming a message causes the expected call. See section 5a. |
+| PRJ-02 | The suite needs the base URL of the **linking service's own endpoints** for each environment (section 5a). |
+| PRJ-03 | Messages are **Avro**. The test producer and consumer must use the same serializer and registry as the service (section 5.4). |
+| PRJ-04 | Kafka security must support **MSK IAM authentication** as well as SASL/SCRAM and TLS, depending on what the MSK cluster uses (KAF-03). |
+| PRJ-05 | The `local` environment points at the **Podman** Kafka and PostgreSQL (section 4). |
+| PRJ-06 | The suite builds and runs on **Java 21** now and must be checked on Java 25 before the service moves to it. |
+| PRJ-07 | The suite follows whichever build tool is chosen (DEC-03). It is on Gradle today; if Maven is chosen, it moves to a Maven module with the same dependencies. |
 
 ## 1. Purpose
 
@@ -82,7 +123,7 @@ Observed: `tests/karate-kafka-gradle` has its own `build.gradle` but **no** `set
 
 | Environment | `karate.env` | Kafka | PostgreSQL | Notes |
 |---|---|---|---|---|
-| Local | `local` | `localhost:9092` (default) | `localhost:5432` (default) | e.g. `docker compose up -d` |
+| Local | `local` | `localhost:9092` (default) | `localhost:5432` (default) | Podman containers (TASK-04), e.g. `podman compose up -d` |
 | Dev | `TBD` | `TBD` | `TBD` | |
 | Test / QA | `TBD` | `TBD` | `TBD` | |
 | Other | `TBD` | `TBD` | `TBD` | |
@@ -95,7 +136,7 @@ Observed: `tests/karate-kafka-gradle` has its own `build.gradle` but **no** `set
 |---|---|---|---|
 | KAF-01 | `bootstrap.servers` | Yes | `TBD` |
 | KAF-02 | `security.protocol` (PLAINTEXT / SSL / SASL_PLAINTEXT / SASL_SSL) | Yes | `TBD` |
-| KAF-03 | `sasl.mechanism` (PLAIN / SCRAM-SHA-256 / SCRAM-SHA-512 / OAUTHBEARER) | If SASL | `TBD` |
+| KAF-03 | `sasl.mechanism` (PLAIN / SCRAM-SHA-256 / SCRAM-SHA-512 / OAUTHBEARER / AWS_MSK_IAM). MSK IAM also needs the `aws-msk-iam-auth` library and AWS credentials. | If SASL | `TBD` |
 | KAF-04 | `sasl.jaas.config` username | If SASL | `TBD` |
 | KAF-05 | `sasl.jaas.config` password | If SASL | **secret**, env var |
 | KAF-06 | `ssl.truststore.location` / `ssl.truststore.password` | If SSL | `TBD` / **secret** |
@@ -123,16 +164,34 @@ Observed: `tests/karate-kafka-gradle` has its own `build.gradle` but **no** `set
 | KAF-C-04 | `isolation.level` | `read_committed` | `TBD` |
 | KAF-C-05 | Max wait for an expected message | 30 s | `TBD` |
 
-### 5.4 Schema Registry (only if Avro / Protobuf is used)
+### 5.4 Avro and schema registry (Avro agreed, DEC-04; registry to explore, DEC-05)
+
+The registry choice decides the library and settings the tests use:
+
+| Option | Test dependency | Main settings |
+|---|---|---|
+| AWS Glue Schema Registry (AWS's registry that works with MSK) | `software.amazon.glue:schema-registry-serde` | AWS region, registry name, AWS credentials |
+| Confluent Schema Registry (self-hosted or Confluent Cloud) | `io.confluent:kafka-avro-serializer` (Confluent Maven repository) | `schema.registry.url`, basic auth |
+| No registry (schemas in the repository only) | `org.apache.avro:avro` | path to `.avsc` files |
 
 | ID | Setting | Required | Value from project settings |
 |---|---|---|---|
-| SR-01 | `schema.registry.url` | If Avro | `TBD` |
-| SR-02 | `basic.auth.user.info` | If secured | **secret**, env var |
-| SR-03 | Schema subjects / `.avsc` files used | If Avro | `TBD` |
+| SR-01 | Registry type (from the table above) | Yes | `TBD` (DEC-05) |
+| SR-02 | Registry URL, or AWS region and registry name | If registry | `TBD` |
+| SR-03 | Registry credentials | If secured | **secret**, env var |
+| SR-04 | Schema subjects / `.avsc` files and where they live (e.g. `linking-service-spec`) | Yes | `TBD` |
+| SR-05 | Compatibility rule (BACKWARD / FORWARD / FULL) | No | `TBD` |
+| SR-06 | Local (Podman) registry, so local runs match AWS | If registry | `TBD` |
 
-If Avro is needed, the Confluent Maven repository and `io.confluent:kafka-avro-serializer` must be
-added to `build.gradle` (already noted there as a comment).
+## 5a. HTTP endpoints
+
+| ID | Setting | Required | Value from project settings |
+|---|---|---|---|
+| HTTP-01 | Linking service base URL (its own endpoints) | Yes | `TBD` |
+| HTTP-02 | EU linking service base URL | Yes | `TBD` |
+| HTTP-03 | EU linking service authentication (API key, OAuth client, mTLS) | `TBD` | **secret**, env var |
+| HTTP-04 | Stub or mock of the EU linking service for local and test runs (e.g. Karate mock server or WireMock), so tests can see the calls the service makes | Yes | `TBD` |
+| HTTP-05 | Timeouts for HTTP calls | No | `TBD` |
 
 ## 6. PostgreSQL settings
 
@@ -191,11 +250,18 @@ added to `build.gradle` (already noted there as a comment).
 7. Will the suite run in CI? If yes, which CI and how are secrets provided there?
 8. Should the Karate tests be part of the root build, or run only on demand (INT-03)?
 9. Does `linking-service-spec` hold the Kafka message schemas the tests should use (INT-07)?
+10. Which AWS service will host the linking service (DEC-01), and is Kafka on MSK (DEC-02)?
+11. Maven or Gradle (DEC-03)? The suite follows the choice.
+12. Which schema registry: AWS Glue, Confluent, or none (DEC-05)?
+13. How does the linking service call the EU linking service (REST, authentication), and may tests use a stub of it in test environments (HTTP-04)?
+14. If the MSK cluster uses IAM authentication, how do tests get AWS credentials locally and in CI?
+15. When would a move to Java 25 be decided, and by whom (DEC-07)?
 
 ## Appendix A: Project settings received
 
 | Date | What was received | Used for |
 |---|---|---|
+| 2026-12-07 | Project summary from the team (Kafka consumer calling the EU linking service, AWS, Avro, Podman, Java 21) | Section 0, 5.4, 5a, KAF-03, local environment, questions 10-15 |
 | 2026-12-06 | IntelliJ screenshot of the project tree and `tests/karate-kafka-gradle/build.gradle` | Sections 2a and 2b. It shows no Kafka, topic or database values. |
 
 **Still needed** (screenshots or pasted text, with passwords and keys blurred or removed):
