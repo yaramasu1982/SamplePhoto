@@ -8,19 +8,20 @@ Test Strategy: Linking Service (WP1)
 
   Source                                                 WP1 statement of work (names of organisations and
                                                          systems replaced by neutral terms) (sections 1–3,
-                                                         5.1–5.4, 6, 7, Appendices A and B)
+                                                         5.1–5.4, 6, 7, Appendices A and B); Figure 1,
+                                                         high-level target architecture
 
   API baseline                                           Proposed OpenAPI 3.1 contract, v1.6 baseline (Appendix
                                                          A)
 
-  Document status                                        Draft v0.1 for team review. Basic strategy, to be
-                                                         refined
+  Document status                                        Draft v0.2 for team review: architecture (Figure 1)
+                                                         added. Basic strategy, to be refined
 
   Date                                                   2026-12-07
   -------------------------------------------------------------------------------------------------------------
 
-Requirement IDs (FR-, VAL-, NFR-, D-, A-) are the statement of work’s own. Section 4 (suggested high-level
-design) was not in the material reviewed, so design-specific test points are marked TBC.
+Requirement IDs (FR-, VAL-, NFR-, D-, A-) are the statement of work’s own. Section 2.3 is based on Figure 1
+(high-level target architecture). Points still to be confirmed are marked TBC.
 
 --------------------------------------------------------------------------------------------------------------
 
@@ -94,6 +95,65 @@ contract/security/validation tests, resilience and performance evidence, and int
     tests only prove that WP1 does not make these decisions (section 5.3).
 -   Partner-side systems and their portals.
 
+2.3 Architecture and test boundaries (Figure 1)
+
+     Home platform (AWS)                                        Network (existing)          Partner system (external)
+     Account reps / Registry admins
+            |
+     Registry  (existing; UI: WP4/WP5)
+            |  holdings, ledger updates, UI APIs
+     Cross-border transaction    <--->  Kafka (MSK)  <-- linking events -->  Linking           HTTPS + mTLS     Shared        Partner    Partner linking
+     rules service (WP2/WP3)            existing,                            microservice  <-- signed JSON -->  IPsec VPN --> network <---> service (v1.6 API)
+            |                           new linking topics                   (WP1, new)         (v1.6)                     gateway             |  (partner internal)
+            | rule audit, alerts                                                 | audit, metrics                                      Partner registry
+            +------------------------------->  Audit store, monitoring, SIEM and service desk  (existing/extended)
+
+WP1 is the system under test: the Linking microservice, its new linking topics on MSK, and what it sends to
+the audit store, monitoring, SIEM and service desk (all inside the red box in Figure 1).
+
+  --------------------------------------------------------------------------------------------------------------
+  Component                            Owner / status                       Role in WP1 testing
+  ------------------------------------ ------------------------------------ ------------------------------------
+  Linking microservice                 WP1, new                             System under test
+
+  Kafka (MSK) linking topics           Existing platform, new topics        Real in AWS environments; container
+                                                                            locally. Topic and envelope
+                                                                            contracts are tested
+
+  Audit store, monitoring, SIEM,       Existing, extended by WP1            Real in AWS; tests check audit
+  service desk                                                              records, metrics, SIEM events and
+                                                                            service desk alerts arrive
+
+  Cross-border transaction rules       WP2 specifies, WP3 builds            Stubbed in WP1 tests (rules-service
+  service                                                                   stub on Kafka); real only in
+                                                                            cross-WP integration testing
+
+  Registry                             Existing; changes in WP4/WP5         Not called by WP1 directly; only in
+                                                                            end-to-end business flows across
+                                                                            work packages
+
+  Shared IPsec VPN, partner-network    Existing, provided dependency        Not tested by WP1; connectivity
+  gateway                                                                   smoke tests through them in the
+                                                                            linked environment
+
+  Partner linking service (and the     Partner organisation, external       Simulated by the partner simulator;
+  partner registry behind it)                                               real only in joint interoperability
+                                                                            testing
+  --------------------------------------------------------------------------------------------------------------
+
+What the diagram adds to the test approach:
+
+1.  WP1 talks to Kafka only, never to the rules service or Registry directly (FR-03). Tests check there are no
+    other home-side calls.
+2.  The Kafka linking topics are the contract between WP1 and WP3. Both sides test against the same envelope
+    schemas (contract tests), so WP1 can be tested before WP3 is ready.
+3.  The partner interface is HTTPS + mTLS with signed JSON (v1.6). Signing and verification tests use JSON
+    payloads; the signature scheme (e.g. JWS) is TBC from the API contract.
+4.  Audit and monitoring are part of WP1’s output, not just infrastructure: every exchange must produce audit
+    records, metrics and, for failures, SIEM events and service desk alerts.
+5.  The network path crosses two other organisations (shared VPN, partner network). Problems on that path must
+    be told apart from WP1 defects, so connectivity is checked first in each linked test run.
+
 3. Test approach and levels
 
   ---------------------------------------------------------------------------------------------------------------
@@ -116,8 +176,17 @@ contract/security/validation tests, resilience and performance evidence, and int
                                                           tests in Karate             
 
   Integration                 WP1 deployed in AWS with    Karate + Kafka framework    After each deploy
-                              real MSK topics and shared  (this repository)           
-                              services                                                
+                              real MSK topics, audit      (this repository),          
+                              store, monitoring, SIEM and rules-service stub          
+                              service desk; rules service                             
+                              stubbed                                                 
+
+  Cross-WP system integration WP1 with the real           Shared test pack with       When the other work
+                              cross-border transaction    WP3/WP4/WP5                 packages are ready
+                              rules service (WP3) and                                 
+                              Registry changes (WP4/WP5);                             
+                              business flows end to end,                              
+                              partner still simulated                                 
 
   End-to-end (simulated       Full inbound and outbound   Karate + partner simulator  After each deploy, nightly
   partner)                    flows, callbacks, delivery                              
@@ -132,8 +201,8 @@ contract/security/validation tests, resilience and performance evidence, and int
                               injection                   simulator, network          
 
   Interoperability            Joint home–partner tests    Agreed joint test pack      Before go-live
-                              over the partner network in                             
-                              the linked test/acceptance                              
+                              over partner network in the                             
+                              linked test/acceptance                                  
                               environment                                             
 
   Operational acceptance      Runbooks, dashboards,       Walkthroughs and drills     Before go-live
@@ -199,9 +268,14 @@ Each rule gets a passing case and at least one failing case, changing one thing 
 
 4.4 Message security (VAL-06, NFR-04)
 
--   mTLS: valid client certificate accepted; missing, expired, revoked or wrong-identity certificates refused.
--   Signature: valid signature accepted; tampered payload, wrong key, unknown key identifier and unsupported
-    algorithm refused.
+-   mTLS: valid client certificate accepted; missing, expired, revoked or wrong-identity certificates refused,
+    in both directions (WP1 as server and as client), and through the VPN / partner-network path in the linked
+    environment.
+-   Signed JSON (v1.6): valid signature accepted; tampered payload, wrong key, unknown key identifier and
+    unsupported algorithm refused. Outbound messages from WP1 are signed and verifiable by the partner
+    simulator. Signature scheme TBC from the contract.
+-   Messages from the rules service on Kafka are not signed for the partner until WP1 has validated them
+    (VAL-08).
 -   Digest: mismatched digest refused.
 -   Replay: message outside the replay window, or a repeated message id, refused.
 -   Keys and certificates: rotation without downtime; expiry alerts (NFR-06).
@@ -251,7 +325,9 @@ published, not rejected.
 
   NFR-06 Observability                                   Logs, metrics, dashboards and alerts for traffic,
                                                          failures, retries, lag, link health, keys/certificates
-                                                         and clock drift; each alert triggered once in test
+                                                         and clock drift; each alert triggered once in test and
+                                                         seen in monitoring, SIEM and as a service desk ticket
+                                                         where defined
 
   NFR-07 Deployment                                      Same artefact deployed to each environment via IaC;
                                                          only configuration differs
@@ -273,6 +349,15 @@ after it.
 The Karate mock server in this repository is the starting point; it will need mTLS, signing and the full
 contract before it meets D6.
 
+5.1 Rules-service stub
+
+Until WP3 is available, a stub stands in for the cross-border transaction rules service on Kafka:
+
+-   Consumes the linking events WP1 publishes and checks their envelope against the agreed schema.
+-   Publishes outbound requests and business outcomes for WP1, in the agreed envelope, including invalid and
+    duplicate ones for negative tests.
+-   Lets tests assert exactly which events WP1 published, and how many (idempotency, FR-06).
+
 6. Environments
 
   ---------------------------------------------------------------------------------------------------------------
@@ -282,12 +367,17 @@ contract before it meets D6.
                               contract tests                                          
 
   AWS dev (WP1 linking        Integration and end-to-end  Simulator                   Home-side MSK (A3, A4)
-  account)                    with the simulator                                      
+  account)                    with the simulator and                                  
+                              rules-service stub                                      
+
+  Shared integration (TBC)    Cross-WP system integration Simulator                   Home-side MSK
+                              with the real rules service                             
+                              and Registry changes                                    
 
   Linked test / acceptance    Interoperability with the   Real partner test           Home-side MSK
-                              partner over the partner    environment                 
-                              network; performance and                                
-                              resilience                                              
+                              partner over the shared VPN environment                 
+                              and the partner network;                                
+                              performance and resilience                              
 
   Production                  Smoke and operational       Real partner                Home-side MSK
                               checks only                                             
@@ -331,8 +421,17 @@ Exit (per release):
   Environment strategy not agreed (A8) No place for performance and joint   Raise through governance now
                                        tests                                
 
-  Shared services (SIEM, key           Security and observability tests     Confirm availability dates; stub
-  management, CI/CD) not ready (A6)    blocked                              where possible
+  Shared services (SIEM, service desk, Security and observability tests     Confirm availability dates; stub
+  key management, CI/CD) not ready     blocked                              where possible
+  (A6)                                                                      
+
+  Rules service (WP3) not ready, or    Cross-WP integration delayed;        Agree topic and envelope schemas
+  WP2 rules still changing             envelope mismatches found late       early; contract tests on both sides;
+                                                                            rules-service stub
+
+  Defects on the VPN / partner-network Time lost in joint testing           Connectivity smoke test before each
+  path look like WP1 defects                                                linked run; agreed triage route with
+                                                                            network owners
 
   Partner test environment             Joint testing delayed                Agree a joint test plan and windows
   availability and slots                                                    with the partner side
@@ -347,8 +446,8 @@ Exit (per release):
 10. Traceability (summary)
 
   Requirement                                Test area
-  ------------------------------------------ -------------------------------------------------------------------------
-  FR-01 Single gateway                       4.2, 4.4 (only WP1 can reach the partner; checked in network tests TBC)
+  ------------------------------------------ ------------------------------------------------------------------------------
+  FR-01 Single gateway                       2.3, 4.4 (only WP1 can reach the partner path; checked in network tests TBC)
   FR-02, FR-04 API and bidirectional flows   4.1, contract tests
   FR-03 Kafka integration                    4.2
   FR-05 Correlation                          4.2, NFR-05 audit tests
@@ -363,7 +462,7 @@ Exit (per release):
 11. Deliverables from testing
 
 -   This strategy, then a detailed test plan and test cases per area
--   partner simulator (D6)
+-   partner simulator and rules-service stub (D6)
 -   Automated contract, validation, security and Kafka tests in CI (D6)
 -   Performance and resilience evidence (D6, NFR-03)
 -   Interoperability test results (D6)
@@ -371,10 +470,14 @@ Exit (per release):
 
 12. Open questions for the team
 
-1.  Section 4 (suggested high-level design): which components and data stores should the tests cover?
+1.  Does WP1 have its own data store (for idempotency, correlation and async state), and which one?
 2.  Agreed volume, response, availability, RTO and RPO targets (NFR-01, NFR-03).
-3.  Message envelope format on Kafka (JSON, Avro or other) and the topic list.
-4.  Which test tools are approved (performance, security scanning, contract testing)?
-5.  Who provides independent security testing (D5), and when?
-6.  Dates and environment for joint home–partner interoperability testing.
-7.  Current delivery milestones, against the contracted delivery date.
+3.  Message envelope format on Kafka (JSON, Avro or other), the linking topic list, and who owns the envelope
+    schemas (WP1 or WP3)?
+4.  Which JSON signature scheme does the v1.6 contract use (e.g. JWS), and where are test keys issued?
+5.  When will the WP3 rules service be available for cross-WP integration, and in which environment?
+6.  Which alerts must raise service desk tickets, and which events go to SIEM?
+7.  Which test tools are approved (performance, security scanning, contract testing)?
+8.  Who provides independent security testing (D5), and when?
+9.  Dates and environment for joint home–partner interoperability testing.
+10. Current delivery milestones, against the contracted delivery date.
