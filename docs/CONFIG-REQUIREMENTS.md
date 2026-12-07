@@ -3,7 +3,7 @@
 | Item | Value |
 |---|---|
 | Project | test-automation-kafka-karate (to run inside `uk-internal-uk-eu-linking-service`) |
-| Document status | **Draft v0.3**: project summary and decisions added; Kafka and database values still needed |
+| Document status | **Draft v0.4**: framework built to these requirements (Appendix B); Kafka and database values still needed |
 | Date | 2026-12-07 (v0.1 and v0.2: 2026-12-06) |
 
 Values marked **`TBD`** come from the project settings the owner will supply. Everything else is a
@@ -275,3 +275,22 @@ The registry choice decides the library and settings the tests use:
 
 Each value will be copied into the `TBD` cells above, with secrets replaced by their environment
 variable names.
+
+## Appendix B: Implementation status in the test framework (2026-12-07)
+
+| Requirement | Status | Where |
+|---|---|---|
+| CFG-SRC-01 to 06 (config loading, env selection, overrides, secrets from env vars, stop on missing) | Done, tested | `karate-config.js`, `config/*.json`, `build.gradle` |
+| Environments local / dev / test | Done; dev and test values `TBD` | `config/` |
+| KAF-01 to KAF-08, PRJ-04 (PLAINTEXT, SSL, SASL PLAIN/SCRAM, MSK IAM) | Done; property building tested | `KafkaConfig.java` (`-PmskIam` adds the IAM library) |
+| KAF-P-01 to 03, KAF-C-01 to 05 (producer and consumer settings) | Done | `KafkaClient.java` |
+| PRJ-03, DEC-04 (Avro) | Done for plain Avro binary, tested | `AvroCodec.java`, `schemas/link-request.avsc` (sample) |
+| SR-01 to SR-06 (schema registry) | Waiting for DEC-05 | dependency options commented in `build.gradle` |
+| DB-01 to DB-10 (PostgreSQL) | Done | `DbClient.java` |
+| HTTP-01 to HTTP-05, PRJ-01, PRJ-02 (endpoints, EU linking stub) | Stub done, tested; real API `TBD` | `mocks/eu-linking-stub.feature` |
+| PRJ-05, DEC-08 (Podman local environment) | Done; not run here | `compose.yaml` |
+| RUN-01 to RUN-05 (one thread, unique ids, timeouts, reports, no secrets in logs) | Done | `KarateRunner.java`, `KafkaConfig.describe` |
+| PRJ-06 (Java 21 now, check 25 later) | Builds on Java 21 | `build.gradle` |
+| INT-01 to INT-08 (inside the host project) | Not done: this repository is standalone | to do when moved into `tests/karate-kafka-gradle` |
+
+Not yet run against real Kafka or PostgreSQL: the `@infra` and `@service` features.
