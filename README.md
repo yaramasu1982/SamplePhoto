@@ -2,7 +2,7 @@
 
 Karate test framework for the linking service, which consumes Avro messages from Kafka and calls the EU
 linking service. It produces and reads Kafka messages, checks PostgreSQL, and stubs the EU linking service.
-Requirements: [docs/CONFIG-REQUIREMENTS.md](docs/CONFIG-REQUIREMENTS.md).
+Requirements: [docs/CONFIG-REQUIREMENTS.md](docs/CONFIG-REQUIREMENTS.md). Test strategy and plan: [docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md).
 
 Originally forked from the [`karate-kafka-gradle`](https://github.com/ksmuvva/sun_kafka/tree/main/karate-kafka-gradle)
 folder of ksmuvva/sun_kafka (commit `dd8220d`).
