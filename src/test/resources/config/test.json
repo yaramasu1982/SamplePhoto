@@ -1,0 +1,43 @@
+{
+  "_comment": "AWS test environment. Every TBD comes from the project settings (docs/CONFIG-REQUIREMENTS.md). Secrets are environment variables, never this file.",
+  "kafka": {
+    "bootstrapServers": "TBD",
+    "securityProtocol": "SASL_SSL",
+    "saslMechanism": "AWS_MSK_IAM",
+    "saslUsername": null,
+    "clientId": "karate-tests",
+    "messageFormat": "avro",
+    "topics": {
+      "input": "TBD",
+      "output": null,
+      "deadLetter": null
+    },
+    "schemas": {
+      "input": "classpath:schemas/link-request.avsc"
+    },
+    "consumeTimeoutMs": 30000,
+    "extra": {}
+  },
+  "schemaRegistry": {
+    "type": "TBD",
+    "url": null
+  },
+  "db": {
+    "url": "TBD",
+    "username": "TBD",
+    "password": null,
+    "pollTimeoutMs": 30000
+  },
+  "linkingService": {
+    "baseUrl": "TBD"
+  },
+  "euLinking": {
+    "baseUrl": "TBD",
+    "useStub": false,
+    "stubPort": 8090
+  },
+  "http": {
+    "connectTimeoutMs": 5000,
+    "readTimeoutMs": 30000
+  }
+}

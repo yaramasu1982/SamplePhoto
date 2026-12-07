@@ -1,0 +1,13 @@
+{
+  "type": "record",
+  "name": "LinkRequest",
+  "namespace": "uk.linking.sample",
+  "doc": "SAMPLE schema so the framework can be tested. Replace with the agreed Avro schema (requirements SR-04), e.g. from linking-service-spec.",
+  "fields": [
+    { "name": "messageId", "type": "string", "doc": "Unique per test run (RUN-02); also the Kafka key" },
+    { "name": "ukReference", "type": "string" },
+    { "name": "eventType", "type": { "type": "enum", "name": "EventType", "symbols": ["CREATE", "UPDATE", "DELETE"] } },
+    { "name": "occurredAt", "type": { "type": "long", "logicalType": "timestamp-millis" } },
+    { "name": "comment", "type": ["null", "string"], "default": null }
+  ]
+}
