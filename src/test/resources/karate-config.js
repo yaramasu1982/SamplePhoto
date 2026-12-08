@@ -41,6 +41,15 @@ function fn() {
   db.password = secret('DB_PASSWORD', db.password);
 
   config.linkingService.baseUrl = setting('LINKING_SERVICE_BASE_URL', config.linkingService.baseUrl);
+  var ls = config.linkingService;
+  ls.mock = String(setting('LINKING_SERVICE_MOCK', ls.mock)) == 'true';
+  ls.signing.mode = setting('LINKING_SIGNING_MODE', ls.signing.mode);
+  ls.signing.keyId = setting('LINKING_SIGNING_KEY_ID', ls.signing.keyId);
+  ls.signing.privateKeyPath = secret('LINKING_SIGNING_KEY_PATH', ls.signing.privateKeyPath);
+  if (ls.mock) {
+    // stand-in for the linking API, started once per run (features/api, -DLINKING_SERVICE_MOCK=true)
+    ls.baseUrl = karate.callSingle('classpath:mocks/start-linking-api-mock.js').url;
+  }
   config.euLinking.baseUrl = setting('EU_LINKING_BASE_URL', config.euLinking.baseUrl);
   config.euLinking.stubPort = Number(setting('EU_LINKING_STUB_PORT', config.euLinking.stubPort));
   config.euLinking.auth = secret('EU_LINKING_AUTH', config.euLinking.auth);

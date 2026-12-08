@@ -29,7 +29,17 @@
     "pollTimeoutMs": 30000
   },
   "linkingService": {
-    "baseUrl": "http://localhost:8080"
+    "baseUrl": "http://localhost:8080",
+    "mock": false,
+    "signing": {
+      "mode": "rfc9421",
+      "keyId": "karate-test-key",
+      "privateKeyPath": null
+    },
+    "testData": {
+      "acquiringAccount": "TBD-valid-acquiring-account",
+      "unknownAccount": "TBD-unknown-account"
+    }
   },
   "euLinking": {
     "baseUrl": "http://localhost:8090",

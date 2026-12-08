@@ -63,6 +63,7 @@ def forwardedSettings = [
     'SCHEMA_REGISTRY_TYPE', 'SCHEMA_REGISTRY_URL',
     'DB_URL', 'DB_USERNAME',
     'LINKING_SERVICE_BASE_URL', 'EU_LINKING_BASE_URL', 'EU_LINKING_STUB_PORT',
+    'LINKING_SERVICE_MOCK', 'LINKING_SIGNING_MODE', 'LINKING_SIGNING_KEY_ID',
 ]
 
 // Karate keeps feature files next to the test resources. Put them in src/test/resources/features.
@@ -72,7 +73,7 @@ test {
     outputs.upToDateWhen { false }
     systemProperty 'karate.env', System.getProperty('karate.env', 'local')
     // Which scenarios run. Default: only the ones that need no Kafka, database or service (see README).
-    systemProperty 'karate.tags', System.getProperty('karate.tags', '~@infra ~@service')
+    systemProperty 'karate.tags', System.getProperty('karate.tags', '~@infra ~@service ~@api')
     forwardedSettings.each { name ->
         def value = System.getProperty(name)
         if (value != null) {
