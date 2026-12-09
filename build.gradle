@@ -1,7 +1,5 @@
-// Starter Gradle build for Karate + Kafka + PostgreSQL tests.
-// Converted from the dependencies in the repository's pom.xml (see docs/GRADLE-MIGRATION.md for the full mapping).
-// No Spring or Spring Boot: Karate drives the tests, kafka-clients talks to Kafka, the PostgreSQL JDBC driver lets
-// a feature file check the database.
+// Karate API tests for the linking service.
+// Core framework: API tests only. Kafka checks come in phase 2 (see README).
 
 plugins {
     id 'java'
@@ -12,8 +10,6 @@ version = '0.1.0-SNAPSHOT'
 
 repositories {
     mavenCentral()
-    // Only needed once Avro messages and Schema Registry are added (io.confluent:kafka-avro-serializer):
-    // maven { url = uri('https://packages.confluent.io/maven/') }
 }
 
 java {
@@ -22,76 +18,28 @@ java {
 }
 
 ext {
-    karateVersion = '1.4.1'      // pom.xml: karate.version
-    kafkaVersion = '3.7.1'       // pom.xml: kafka.version
-    postgresVersion = '42.7.4'   // pom.xml: postgresql.version
-    avroVersion = '1.12.0'       // messages are Avro (requirements DEC-04)
-    mskIamVersion = '2.2.0'      // AWS MSK IAM authentication (requirements KAF-03)
+    karateVersion = '1.4.1'
 }
 
 dependencies {
-    // Karate (Cucumber-style feature files + JUnit 5 runner)
+    // Karate: feature files + JUnit 5 runner
     testImplementation "com.intuit.karate:karate-junit5:${karateVersion}"
-
-    // Kafka: producer and consumer clients, called from Karate through Java interop
-    testImplementation "org.apache.kafka:kafka-clients:${kafkaVersion}"
-
-    // PostgreSQL: JDBC driver, so a feature can query the database (e.g. the processed_message table)
-    testImplementation "org.postgresql:postgresql:${postgresVersion}"
-
-    // Avro: encode and decode messages from .avsc schemas (requirements DEC-04, section 5.4)
-    testImplementation "org.apache.avro:avro:${avroVersion}"
-
-    // AWS MSK IAM authentication. Only added with -PmskIam, because it pulls in the AWS SDK.
-    if (project.hasProperty('mskIam')) {
-        testRuntimeOnly "software.amazon.msk:aws-msk-iam-auth:${mskIamVersion}"
-    }
-
-    // Schema registry (requirements DEC-05, not chosen yet). Add one of these once it is decided:
-    //   AWS Glue Schema Registry:  testImplementation 'software.amazon.glue:schema-registry-serde:<version>'
-    //   Confluent Schema Registry: testImplementation 'io.confluent:kafka-avro-serializer:<version>'
-    //                              (and the Confluent repository above)
-
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-// Settings that may be given on the command line as -DNAME=value instead of an environment variable.
-// karate-config.js reads them (requirements CFG-SRC-04). Secrets should be environment variables, not -D.
-def forwardedSettings = [
-    'KAFKA_BOOTSTRAP_SERVERS', 'KAFKA_SECURITY_PROTOCOL', 'KAFKA_SASL_MECHANISM', 'KAFKA_SASL_USERNAME',
-    'KAFKA_TOPIC_INPUT', 'KAFKA_TOPIC_OUTPUT', 'KAFKA_TOPIC_DLQ',
-    'SCHEMA_REGISTRY_TYPE', 'SCHEMA_REGISTRY_URL',
-    'DB_URL', 'DB_USERNAME',
-    'LINKING_SERVICE_BASE_URL', 'EU_LINKING_BASE_URL', 'EU_LINKING_STUB_PORT',
-    'LINKING_SERVICE_MOCK', 'LINKING_SIGNING_MODE', 'LINKING_SIGNING_KEY_ID',
-]
-
-// Karate keeps feature files next to the test resources. Put them in src/test/resources/features.
 test {
     useJUnitPlatform()
-    // always re-run: the tests talk to external systems, so "up to date" would be misleading
+    // always re-run: the tests call a running service, so "up to date" would be misleading
     outputs.upToDateWhen { false }
     systemProperty 'karate.env', System.getProperty('karate.env', 'local')
-    // Which scenarios run. Default: only the ones that need no Kafka, database or service (see README).
-    systemProperty 'karate.tags', System.getProperty('karate.tags', '~@infra ~@service ~@api')
-    forwardedSettings.each { name ->
-        def value = System.getProperty(name)
-        if (value != null) {
-            systemProperty name, value
+    systemProperty 'karate.tags', System.getProperty('karate.tags', '~@ignore')
+    // settings that can be given as -DNAME=value (read in karate-config.js)
+    ['LINKING_SERVICE_BASE_URL', 'LINKING_SIGNING_MODE'].each { name ->
+        if (System.getProperty(name) != null) {
+            systemProperty name, System.getProperty(name)
         }
     }
     testLogging {
         events 'passed', 'skipped', 'failed'
-        showStandardStreams = false
     }
-}
-
-// Runs the EU linking service stub on its own, so a locally running linking service can call it:
-//   ./gradlew euLinkingStub            (port 8090; change with -PstubPort=9000)
-tasks.register('euLinkingStub', JavaExec) {
-    group = 'verification'
-    description = 'Starts the EU linking service stub (Karate mock server).'
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'com.intuit.karate.Main'
-    args '-m', 'src/test/resources/mocks/eu-linking-stub.feature', '-p', project.findProperty('stubPort') ?: '8090'
 }

@@ -1,53 +1,12 @@
 {
-  "_comment": "Local run against the Podman Kafka and PostgreSQL from compose.yaml. Topic names and schemas are placeholders until the project settings are known (requirements TOP-01 to TOP-03, SR-04).",
-  "kafka": {
-    "bootstrapServers": "localhost:9092",
-    "securityProtocol": "PLAINTEXT",
-    "saslMechanism": null,
-    "saslUsername": null,
-    "clientId": "karate-tests",
-    "messageFormat": "avro",
-    "topics": {
-      "input": "linking.requests",
-      "output": null,
-      "deadLetter": null
-    },
-    "schemas": {
-      "input": "classpath:schemas/link-request.avsc"
-    },
-    "consumeTimeoutMs": 30000,
-    "extra": {}
+  "baseUrl": "http://localhost:8080",
+  "signing": {
+    "mode": "rfc9421",
+    "keyId": "karate-test-key",
+    "privateKeyPath": null
   },
-  "schemaRegistry": {
-    "type": "none",
-    "url": null
-  },
-  "db": {
-    "url": "jdbc:postgresql://localhost:5432/linking",
-    "username": "linking",
-    "password": "linking",
-    "pollTimeoutMs": 30000
-  },
-  "linkingService": {
-    "baseUrl": "http://localhost:8080",
-    "mock": false,
-    "signing": {
-      "mode": "rfc9421",
-      "keyId": "karate-test-key",
-      "privateKeyPath": null
-    },
-    "testData": {
-      "acquiringAccount": "TBD-valid-acquiring-account",
-      "unknownAccount": "TBD-unknown-account"
-    }
-  },
-  "euLinking": {
-    "baseUrl": "http://localhost:8090",
-    "useStub": true,
-    "stubPort": 8090
-  },
-  "http": {
-    "connectTimeoutMs": 5000,
-    "readTimeoutMs": 30000
+  "testData": {
+    "knownAccount": "TBD-known-account",
+    "unknownAccount": "TBD-unknown-account"
   }
 }

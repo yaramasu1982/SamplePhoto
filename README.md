@@ -1,93 +1,66 @@
-# SamplePhoto
+# SamplePhoto (core framework)
 
-This repository holds a copy of [test-automation-kafka-karate](https://github.com/yaramasu1982/test-automation-kafka-karate), with its history.
+A copy of [test-automation-kafka-karate](https://github.com/yaramasu1982/test-automation-kafka-karate), core framework.
 
-Karate test framework for the linking service, which consumes Avro messages from Kafka and calls the EU
-linking service. It produces and reads Kafka messages, checks PostgreSQL, and stubs the EU linking service.
-Requirements: [docs/CONFIG-REQUIREMENTS.md](docs/CONFIG-REQUIREMENTS.md). Test strategy and plan: [docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md).
+Karate API tests for the linking service. This is the **core** framework: the endpoints on
+`http://localhost:8080` (Swagger: `/swagger-ui/index.html`), with signed requests and idempotency checks.
+Kafka checks are the next phase (see below).
 
-Originally forked from the [`karate-kafka-gradle`](https://github.com/ksmuvva/sun_kafka/tree/main/karate-kafka-gradle)
-folder of ksmuvva/sun_kafka (commit `dd8220d`).
+Documents: [docs/API-TEST-SCENARIOS.md](docs/API-TEST-SCENARIOS.md) (scenario list),
+[docs/TEST-STRATEGY.md](docs/TEST-STRATEGY.md).
 
 ## Layout
 
 ```
-build.gradle                                Karate, Kafka, Avro, PostgreSQL; optional MSK IAM (-PmskIam)
-compose.yaml                                local Kafka and PostgreSQL for Podman (or Docker)
+build.gradle                               Karate dependency, test task
 src/test/java/karate/
-  KarateRunner.java                         runs the features, filtered by -Dkarate.tags
-  support/KafkaConfig.java                  kafka config -> client properties (PLAINTEXT, SSL, SASL, MSK IAM)
-  support/KafkaClient.java                  send messages; listen and wait for a key
-  support/AvroCodec.java                    JSON <-> Avro binary from an .avsc schema
-  support/DbClient.java                     SQL queries and polling
-  support/HttpSigner.java                   signs API requests (RFC 9421 signatures, Content-Digest)
+  KarateRunner.java                        runs the features, writes the report
+  support/HttpSigner.java                  signs requests (Content-Digest + Signature headers)
 src/test/resources/
-  karate-config.js                          loads config/<env>.json, applies overrides, stops on missing values
-  config/local.json, dev.json, test.json    settings per environment (dev and test: TBD)
-  schemas/link-request.avsc                 SAMPLE schema, to be replaced by the agreed one
-  mocks/eu-linking-stub.feature             stub of the EU linking service
-  mocks/linking-api-mock.feature            stand-in for the linking API, to try the @api features without it
-  data/transaction.js                       builds a valid transaction request (unique id each call)
-  common/http-call.js                       sends a request with chosen headers (for negative tests)
-  features/framework/                       checks of the framework itself (no infrastructure)
-  features/api/            @api             linking API: api-docs, POST /transactions (signing, idempotency,
-                                            validation), callbacks, reconciliations, account check
-  features/infra/          @infra           Kafka and PostgreSQL connection checks
-  features/linking/        @service         end-to-end: message -> EU linking call -> database
+  karate-config.js                         loads config/<env>.json; a few -D overrides
+  config/local.json                        base URL, signing settings, test account ids
+  data/transaction.json                    a valid transaction body (from the Swagger example)
+  features/api/api-docs.feature            API definition lists the expected operations
+  features/api/transactions.feature        POST /transactions: accepted, idempotency, headers, validation
+  features/api/accounts.feature            GET /acquiring-accounts/{id}: known and unknown
 ```
+
+## How it works
+
+1. **Config** (`karate-config.js` + `config/local.json`): where to test. Every feature gets `baseUrl`.
+2. **Runner** (`KarateRunner.java`): which scenarios run (by tag) and the HTML report.
+3. **Signer** (`HttpSigner.java`): every POST body is turned into exact JSON text, hashed into
+   `Content-Digest`, and the method, path and digest are signed into `Signature-Input` and `Signature`.
+   The body sent must be the text that was signed.
+4. **Features**: each scenario builds a body, signs it, adds an `Idempotency-Key`, sends it, and checks
+   the status, headers and body. Negative tests break exactly one thing.
 
 ## Run
 
-Needs Java 21 (the wrapper downloads Gradle the first time). Windows: use `gradlew.bat`.
+Needs Java 21 and the linking service running on `http://localhost:8080`.
 
-| What | Command | Needs |
-|---|---|---|
-| Framework checks (default) | `./gradlew test` | nothing |
-| Linking API tests | `./gradlew test -Dkarate.tags=@api` | the linking service on `http://localhost:8080` (Swagger: `/swagger-ui/index.html`) |
-| Linking API tests, without the service | `./gradlew test -Dkarate.tags=@api -DLINKING_SERVICE_MOCK=true` | nothing (uses the stand-in mock) |
-| Kafka and PostgreSQL checks | `./gradlew test -Dkarate.tags=@infra` | `podman compose up -d` |
-| End-to-end linking tests | `./gradlew test -Dkarate.tags=@service` | the above, plus the linking service running and pointed at the stub |
-| Everything | `./gradlew test -Dkarate.tags=~@ignore` | all of the above |
-| Another environment | add `-Dkarate.env=dev` | the dev settings (see below) |
-| EU linking stub on its own | `./gradlew euLinkingStub` (port 8090, `-PstubPort=` to change) | nothing |
+| What | Command |
+|---|---|
+| All tests | `./gradlew test` |
+| Another URL | `./gradlew test -DLINKING_SERVICE_BASE_URL=http://host:port` |
+| Service not checking signatures | `./gradlew test -DLINKING_SIGNING_MODE=none` |
+| Signing key the service trusts | set the environment variable `LINKING_SIGNING_KEY_PATH` (Ed25519 private key, PKCS#8 PEM) |
 
 Report: `build/karate-reports/karate-summary.html`.
 
-## Configuration
+## To confirm with the team
 
-`karate-config.js` reads `src/test/resources/config/<karate.env>.json` (default `local`), then lets an
-environment variable or `-DNAME=value` override any value:
+- Test account identifiers in `config/local.json` (`testData`).
+- Expected codes: 422 for a reused key with a different body, 400/401 for missing signature headers.
+- Signing: covered components, algorithm and the key the service trusts.
+- Allowed values for ETS codes, unit types and transaction types (`data/transaction.json`).
 
-| Setting | Override |
-|---|---|
-| Kafka brokers, security, SASL mechanism and user | `KAFKA_BOOTSTRAP_SERVERS`, `KAFKA_SECURITY_PROTOCOL`, `KAFKA_SASL_MECHANISM`, `KAFKA_SASL_USERNAME` |
-| Topics | `KAFKA_TOPIC_INPUT`, `KAFKA_TOPIC_OUTPUT`, `KAFKA_TOPIC_DLQ` |
-| Schema registry | `SCHEMA_REGISTRY_TYPE`, `SCHEMA_REGISTRY_URL` |
-| Database | `DB_URL`, `DB_USERNAME` |
-| Services | `LINKING_SERVICE_BASE_URL`, `EU_LINKING_BASE_URL`, `EU_LINKING_STUB_PORT` |
-| Linking API signing and mock | `LINKING_SIGNING_MODE` (`rfc9421` or `none`), `LINKING_SIGNING_KEY_ID`, `LINKING_SERVICE_MOCK` (`true`/`false`) |
+## Next phases
 
-Secrets are read **only from environment variables**: `KAFKA_SASL_PASSWORD`, `KAFKA_TRUSTSTORE_PASSWORD`,
-`KAFKA_KEYSTORE_PASSWORD`, `SCHEMA_REGISTRY_AUTH`, `DB_PASSWORD`, `EU_LINKING_AUTH`, and
-`LINKING_SIGNING_KEY_PATH` (path to the Ed25519 private key, PKCS#8 PEM, used to sign API requests).
+1. **Kafka:** after a 202, check one event on the linking topic (needs topic names and envelope format).
+2. **Callbacks and reconciliations:** once the request schemas are known.
+3. **More validation cases** from `docs/API-TEST-SCENARIOS.md`.
+4. **Other environments** (`config/dev.json`), when AWS is available.
 
-If a required value is missing or still `TBD`, the run stops at once and lists each one with the variable
-to set. `dev.json` and `test.json` are mostly `TBD` until the project settings are known.
-
-**AWS MSK with IAM authentication:** set `saslMechanism` to `AWS_MSK_IAM` (already the default in `dev.json`
-and `test.json`), run Gradle with `-PmskIam`, and provide AWS credentials the usual way (environment
-variables, profile or role).
-
-**Signing API requests:** the API requires `Signature-Input`, `Signature` and `Idempotency-Key` headers.
-Requests are signed with Ed25519 over `@method`, `@path` and `Content-Digest`. Without
-`LINKING_SIGNING_KEY_PATH`, a new key is made for each run, which only works if the service doesn't verify
-signatures. If its checks are switched off locally, use `LINKING_SIGNING_MODE=none`. The components,
-algorithm and key the service expects still need confirming.
-
-## Still open (see the requirements document)
-
-- Real topic names, the Avro schema, and the table that records processed messages.
-- Schema registry: AWS Glue, Confluent or none (DEC-05). Messages are plain Avro binary until then; once it
-  is chosen, add its serializer (commented in `build.gradle`) so the service can read test messages.
-- The EU linking API: path, request and authentication. The stub uses `POST /links` as a placeholder.
-- Maven or Gradle (DEC-03). The framework is on Gradle today.
+The earlier, larger framework (Kafka, Avro, PostgreSQL, EU stub, API stand-in) is kept on the branch
+`claude/import-kafka-karate`.
