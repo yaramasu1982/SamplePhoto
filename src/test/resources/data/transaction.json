@@ -1,11 +1,11 @@
 {
-  "transactionIdentifier": "GB000000",
+  "transactionIdentifier": "EU000000",
   "transactionExecutionDateTime": "2026-12-01T12:00:00Z",
   "transactionType": "international-transfer",
-  "transferringEtsCode": "UK",
-  "transferringAccountFullIdentifier": "TBD-transferring-account",
+  "transferringEtsCode": "EU",
+  "transferringAccountFullIdentifier": "EU-100-1",
   "acquiringEtsCode": "UK",
-  "acquiringAccountFullIdentifier": "TBD-acquiring-account",
+  "acquiringAccountFullIdentifier": "UK-100-1",
   "unitBlocks": [
     {
       "unitType": "EUA",

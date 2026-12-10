@@ -56,7 +56,7 @@ confirm against the contract. **Auto** names the feature file that already cover
 | TX-10 | Repeat with same key and body | Send the same request twice with the same key | Second call returns the **same status and body** and header `Idempotency-Replay: true`; only one Kafka event | C | transactions |
 | TX-11 | Same key, different body | Reuse a key with a changed body | **409 Conflict** (v1.7); nothing published | C | transactions |
 | TX-12 | Missing key | Omit `Idempotency-Key` | **400** | C | transactions |
-| TX-13 | Empty or malformed key | Key = "" or over the length limit | 400 | M | – |
+| TX-13 | Key over the length limit | Key of 37 characters (maximum 36, from the service's tests) | 400 | M | transactions |
 | TX-14 | Repeat within 7 days | Repeat a request after some hours (or with a clock-shifted test) | Answered from the replay record, not processed again | H | – |
 | TX-15 | Repeat after 7 days | Repeat after the retention period | Behaviour as defined by the contract (TBC: processed as new, or rejected) | M | – |
 | TX-16 | Concurrent duplicates | Send the same request twice at the same moment | One processed; the other gets the same result or **409** (TBC); one Kafka event | H | – |
@@ -113,6 +113,7 @@ total 1501, commit periods 3 and 3.
 | TX-46 | Block `total` doesn't match the range | Range 777555000–777556500 with total 1500 and 1502 (correct: 1501) | 400 (VAL-04) | H | transactions |
 | TX-47 | Block without `total` | Remove `total` from a block | 400 | H | transactions |
 | TX-48 | Block of one serial number | start = end, total 1 | 202 | H | transactions |
+| TX-52 | Commitment period not positive | `applicableCommitPeriod: -1`, `originalCommitPeriod: -1` | 400; error field `unitBlocks[0].<period>` | H | transactions |
 | TX-49 | Commitment period rules | `originalCommitPeriod` / `applicableCommitPeriod` against the business rules of both schemes | TODO in the requirement | M | – |
 
 ### 2.5 Validation boundary (the service must not apply business rules)
@@ -126,14 +127,18 @@ total 1501, commit periods 3 and 3.
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| TCB-01 | Valid outcome callback | POST outcome for a known `transactionId`, signed, with key | **202** "outcome stored", body `TransactionOutcomeResponse` | C | – |
-| TCB-02 | Each outcome type | Accepted, rejected and other outcomes (TBC) | Accepted; outcome published to Kafka | H | – |
+| TCB-01 | Valid outcome callback | POST outcome for a known `transactionId`, signed, with key | **202** "outcome stored", body `TransactionOutcomeResponse` (dev: 501 until built) | C | callbacks |
+| TCB-02 | Each outcome type | ACCEPTED, and REJECTED with a reason `{code, timestamp}` | Accepted; outcome published to Kafka | H | callbacks |
 | TCB-03 | Unknown transactionId | Callback for an id never sent | 404 | H | – |
 | TCB-04 | `transactionId` in path ≠ body | Path and body ids differ | 400 | H | – |
 | TCB-05 | Repeated callback, same key | Send twice with the same key | Same answer with `Idempotency-Replay: true`; different body → 409; one Kafka event | C | – |
 | TCB-06 | Callback missing signature or key | Omit each header | 400 | C | – |
 | TCB-07 | Callback before the transaction | Callback arrives before the transaction is recorded | As contract says (TBC) | M | – |
-| TCB-08 | REJECTED without reasons | `transactionStatus: REJECTED` and no `reasonsForRejection` | 400 (v1.7 requires at least one) | H | – |
+| TCB-08 | REJECTED without reasons | `reasonsForRejection` absent, null or `[]` | 400; error field `reasonsForRejection` | H | callbacks |
+| TCB-09 | Required fields missing | No `transactionIdentifier`; no `transactionStatus` | 400; error field names it | H | callbacks |
+| TCB-10 | Malformed transactionIdentifier | `transactionIdentifier: "UK123"` | 400; error field `transactionIdentifier` | H | callbacks |
+| TCB-11 | Rejection reason without a code | `reasonsForRejection: [{}]` | 400; error field `reasonsForRejection[0].code` | H | callbacks |
+| TCB-12 | Key over the length limit | Key of 37 characters | 400 | M | callbacks |
 
 ## 4. POST /reconciliations: start a reconciliation
 
@@ -189,16 +194,18 @@ Worth confirming this is intended in the contract.
 | Area | Scenarios | In default run | `@signature` (off by default) |
 |---|---|---|---|
 | API definition | 4 | 2 | – |
-| POST /transactions | 45 | 16 | 5 |
-| Transaction callback | 8 | 0 | – |
+| POST /transactions | 46 | 18 | 5 |
+| Transaction callback | 12 | 7 | – |
 | POST /reconciliations | 7 | 0 | – |
 | Reconciliation callback | 5 | 0 | – |
 | GET /acquiring-accounts | 4 | 2 | – |
 | Cross-cutting | 8 | 0 | – |
-| **Total** | **81** | **20** | **5** |
+| **Total** | **86** | **29** | **5** |
 
 Removed in v0.2: TX-34 and ACC-03 (account identifier format), as v1.7 declares no format for
 `AccountFullIdentifier` yet. Added: TX-29, TX-46, TX-47, TX-48, TX-49, TCB-08. VAL-04 unit block rules added.
+Added from the service's own unit tests: TX-52, TCB-09 to TCB-12; error body `{code, errors[{field, code}]}`;
+Idempotency-Key at most 36 characters; valid callbacks get 501 on dev until the handler is built.
 
 **Needed to automate the rest:** the commitment period rules (TODO in VAL-04), the full list of permitted unit types, the
 `TransactionOutcomeRequest` and reconciliation schemas, allowed values for scheme codes, unit types and transaction

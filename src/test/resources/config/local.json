@@ -8,5 +8,6 @@
   "testData": {
     "knownAccount": "TBD-known-account",
     "unknownAccount": "TBD-unknown-account"
-  }
+  },
+  "strictErrorChecks": false
 }

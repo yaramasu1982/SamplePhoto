@@ -34,7 +34,7 @@ test {
     systemProperty 'karate.env', System.getProperty('karate.env', 'local')
     systemProperty 'karate.tags', System.getProperty('karate.tags', '~@ignore ~@signature')
     // settings that can be given as -DNAME=value (read in karate-config.js)
-    ['LINKING_SERVICE_BASE_URL', 'LINKING_SIGNING_MODE'].each { name ->
+    ['LINKING_SERVICE_BASE_URL', 'LINKING_SIGNING_MODE', 'strictErrorChecks'].each { name ->
         if (System.getProperty(name) != null) {
             systemProperty name, System.getProperty(name)
         }

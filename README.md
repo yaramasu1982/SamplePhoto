@@ -20,9 +20,10 @@ src/test/java/karate/
 src/test/resources/
   karate-config.js                         loads config/<env>.json; a few -D overrides
   config/local.json                        base URL, signing settings, test account ids
-  data/transaction.json                    a valid transaction body (unit block = VAL-04 valid example)
+  data/transaction.json                    a valid partner-initiated transaction (unit block = VAL-04 example)
   features/api/api-docs.feature            API definition lists the expected operations
   features/api/transactions.feature        POST /transactions: accepted, idempotency, schema, unit blocks, signatures
+  features/api/callbacks.feature           POST /transactions/{id}/response: outcome stored, outcome validation
   features/api/accounts.feature            GET /acquiring-accounts/{id}: known and unknown
 ```
 
@@ -67,14 +68,30 @@ Needs Java 21 and the linking service running on `http://localhost:8080`.
 | Everything | `./gradlew test -Dkarate.tags=~@ignore` |
 | Another URL | `./gradlew test -DLINKING_SERVICE_BASE_URL=http://host:port` |
 | Service not checking signatures | `./gradlew test -DLINKING_SIGNING_MODE=none` |
+| Error checks as failures, not warnings | `./gradlew test -DstrictErrorChecks=true` |
 | Signing key the service trusts | set the environment variable `LINKING_SIGNING_KEY_PATH` (Ed25519 private key, PKCS#8 PEM) |
 
 Report: `build/karate-reports/karate-summary.html`.
 
+## Error checks
+
+The service's own unit tests show its 400 body: `{ "code": ..., "errors": [ { "field": ..., "code": ... } ] }`,
+with field paths such as `unitBlocks[0].applicableCommitPeriod` or `reasonsForRejection[0].code`.
+Rejection tests check that `errors[].field` names the broken field (`errorField` column) and, where the
+requirement documents it, the error text (`errorText` column), using `checkError()` from `karate-config.js`.
+A mismatch is logged as `WARN error check: ...`; with `-DstrictErrorChecks=true` it fails the test.
+
+## Current state of the dev service
+
+The service's own tests expect **501 Not Implemented** for valid callbacks, because the handlers are not built
+yet. So on dev, tests that need a 202 (valid transaction, idempotency, valid callbacks) and the account
+lookups fail with 501 until then; the 400 rejection tests can pass now.
+
 ## To confirm with the team
 
-- Test account identifiers in `config/local.json` (`testData`).
-- Commitment period rules (`originalCommitPeriod`, `applicableCommitPeriod`): TODO in VAL-04, not tested yet.
+- Test account identifiers in `config/local.json` (`testData`); the service's tests use the format `UK-100-1`.
+- The `transactionIdentifier` format (the service rejects `UK123` in a callback; its examples use `EU06`, `EU123`).
+- Commitment period rules beyond "positive" (`originalCommitPeriod`, `applicableCommitPeriod`): TODO in VAL-04.
 - The full list of permitted unit types (only EUA is known).
 - When dev will check signatures, and whether `keyid` is expected (v1.7 lists only `created` and `alg`).
 - The account identifier format (no format declared in v1.7).
@@ -83,7 +100,7 @@ Report: `build/karate-reports/karate-summary.html`.
 ## Next phases
 
 1. **Kafka:** after a 202, check one event on the linking topic (needs topic names and envelope format).
-2. **Callbacks:** `TransactionOutcomeRequest` from v1.7 (202 on success, 404 unknown id, REJECTED needs a reason).
+2. **Callbacks:** unknown id (404), path id different from body id, repeated callbacks.
    Reconciliations once the v1.7 changes are agreed.
 3. **More validation cases** from `docs/API-TEST-SCENARIOS.md`.
 4. **Other environments** (`config/dev.json`), when AWS is available.

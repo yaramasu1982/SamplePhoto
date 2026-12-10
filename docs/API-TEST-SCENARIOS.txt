@@ -122,9 +122,11 @@ file that already covers the scenario
   TX-12       Missing key  Omit              400                         C           transactions
                            Idempotency-Key                                           
 
-  TX-13       Empty or     Key = “” or over  400                         M           –
-              malformed    the length limit                                          
-              key                                                                    
+  TX-13       Key over the Key of 37         400                         M           transactions
+              length limit characters                                                
+                           (maximum 36, from                                         
+                           the service’s                                             
+                           tests)                                                    
 
   TX-14       Repeat       Repeat a request  Answered from the replay    H           –
               within 7     after some hours  record, not processed again             
@@ -213,72 +215,74 @@ warning (not a failure) if it is missing, until the error response
 format is confirmed. Valid example: EUA, 777555000–777556500, total
 1501, commit periods 3 and 3.
 
-  ----------------------------------------------------------------------------------------------------------------------
-  ID          Scenario          Steps                                Expected      Pri         Auto
-  ----------- ----------------- ------------------------------------ ------------- ----------- -------------------------
-  TX-30       Each mandatory    One request per field, that field    400; error    C           transactions
-              field missing     removed                              field names               (transactionIdentifier,
-                                                                     it                        unitBlocks, and all six
-                                                                                               block fields)
+  ---------------------------------------------------------------------------------------------------------------------------------
+  ID          Scenario          Steps                                Expected                 Pri         Auto
+  ----------- ----------------- ------------------------------------ ------------------------ ----------- -------------------------
+  TX-30       Each mandatory    One request per field, that field    400; error field names   C           transactions
+              field missing     removed                              it                                   (transactionIdentifier,
+                                                                                                          unitBlocks, and all six
+                                                                                                          block fields)
 
-  TX-31       Unknown           transactionType: "not-a-real-type"   400           H           transactions
-              transactionType                                                                  
+  TX-31       Unknown           transactionType: "not-a-real-type"   400                      H           transactions
+              transactionType                                                                             
 
-  TX-32       Bad date-time     transactionExecutionDateTime not ISO 400           H           –
-                                8601, or no time zone                                          
+  TX-32       Bad date-time     transactionExecutionDateTime not ISO 400                      H           –
+                                8601, or no time zone                                                     
 
-  TX-33       Bad scheme code   transferringEtsCode /                400           H           –
-                                acquiringEtsCode not an allowed                                
-                                scheme code                                                    
+  TX-33       Bad scheme code   transferringEtsCode /                400                      H           –
+                                acquiringEtsCode not an allowed                                           
+                                scheme code                                                               
 
-  TX-35       Empty unitBlocks  unitBlocks: []                       400           H           transactions
+  TX-35       Empty unitBlocks  unitBlocks: []                       400                      H           transactions
 
-  TX-36       Block end before  unitSerialBlockEnd <                 400           H           transactions
-              start             unitSerialBlockStart                                           
+  TX-36       Block end before  unitSerialBlockEnd <                 400                      H           transactions
+              start             unitSerialBlockStart                                                      
 
-  TX-37       Values not        Start 0, start negative, total 0     400 (VAL-04)  H           transactions
-              positive                                                                         
+  TX-37       Values not        Start 0, start negative, total 0     400 (VAL-04)             H           transactions
+              positive                                                                                    
 
-  TX-38       Overlapping       Two blocks overlapping by many       400 (VAL-04)  H           transactions
-              blocks            serials, and by exactly one                                    
+  TX-38       Overlapping       Two blocks overlapping by many       400 (VAL-04)             H           transactions
+              blocks            serials, and by exactly one                                               
 
-  TX-39       Duplicate blocks  The same block twice                 400 (VAL-04)  H           transactions
+  TX-39       Duplicate blocks  The same block twice                 400 (VAL-04)             H           transactions
 
-  TX-40       Unknown unitType  unitType: "XYZ"                      400 (VAL-04)  H           transactions
+  TX-40       Unknown unitType  unitType: "XYZ"                      400 (VAL-04)             H           transactions
 
-  TX-41       Path, header and  Where identifiers appear twice, make 400 (VAL-02)  H           –
-              body identifiers  them differ                                                    
-              disagree                                                                         
+  TX-41       Path, header and  Where identifiers appear twice, make 400 (VAL-02)             H           –
+              body identifiers  them differ                                                               
+              disagree                                                                                    
 
-  TX-42       Wrong direction   Scheme code combination not allowed  400 (VAL-02)  H           –
-              for the scheme    for this direction                                             
-              codes                                                                            
+  TX-42       Wrong direction   Scheme code combination not allowed  400 (VAL-02)             H           –
+              for the scheme    for this direction                                                        
+              codes                                                                                       
 
-  TX-43       Extra unknown     Add a field not in the schema        As contract   M           –
-              field                                                  says                      
-                                                                     (rejected or              
-                                                                     ignored, TBC)             
+  TX-43       Extra unknown     Add a field not in the schema        As contract says         M           –
+              field                                                  (rejected or ignored,                
+                                                                     TBC)                                 
 
-  TX-44       Not JSON / wrong  Malformed JSON, or                   400 / 415     M           –
-              content type      Content-Type: text/plain                                       
+  TX-44       Not JSON / wrong  Malformed JSON, or                   400 / 415                M           –
+              content type      Content-Type: text/plain                                                  
 
-  TX-45       Field length      Strings at and over the maximum      At max: 202;  M           –
-              limits            length                               over: 400                 
+  TX-45       Field length      Strings at and over the maximum      At max: 202; over: 400   M           –
+              limits            length                                                                    
 
-  TX-46       Block total       Range 777555000–777556500 with total 400 (VAL-04)  H           transactions
-              doesn’t match the 1500 and 1502 (correct: 1501)                                  
-              range                                                                            
+  TX-46       Block total       Range 777555000–777556500 with total 400 (VAL-04)             H           transactions
+              doesn’t match the 1500 and 1502 (correct: 1501)                                             
+              range                                                                                       
 
-  TX-47       Block without     Remove total from a block            400           H           transactions
-              total                                                                            
+  TX-47       Block without     Remove total from a block            400                      H           transactions
+              total                                                                                       
 
-  TX-48       Block of one      start = end, total 1                 202           H           transactions
-              serial number                                                                    
+  TX-48       Block of one      start = end, total 1                 202                      H           transactions
+              serial number                                                                               
 
-  TX-49       Commitment period originalCommitPeriod /               TODO in the   M           –
-              rules             applicableCommitPeriod against the   requirement               
-                                business rules of both schemes                                 
-  ----------------------------------------------------------------------------------------------------------------------
+  TX-52       Commitment period applicableCommitPeriod: -1,          400; error field         H           transactions
+              not positive      originalCommitPeriod: -1             unitBlocks[0].<period>               
+
+  TX-49       Commitment period originalCommitPeriod /               TODO in the requirement  M           –
+              rules             applicableCommitPeriod against the                                        
+                                business rules of both schemes                                            
+  ---------------------------------------------------------------------------------------------------------------------------------
 
 2.5 Validation boundary (the service must not apply business rules)
 
@@ -306,38 +310,47 @@ format is confirmed. Valid example: EUA, 777555000–777556500, total
 
 3. POST /transactions/{transactionId}/response: transaction outcome callback
 
-  --------------------------------------------------------------------------------------------------------------
-  ID          Scenario        Steps                         Expected                     Pri         Auto
-  ----------- --------------- ----------------------------- ---------------------------- ----------- -----------
-  TCB-01      Valid outcome   POST outcome for a known      202 “outcome stored”, body   C           –
-              callback        transactionId, signed, with   TransactionOutcomeResponse               
-                              key                                                                    
+  --------------------------------------------------------------------------------------------------------------------------
+  ID          Scenario                Steps                            Expected                      Pri         Auto
+  ----------- ----------------------- -------------------------------- ----------------------------- ----------- -----------
+  TCB-01      Valid outcome callback  POST outcome for a known         202 “outcome stored”, body    C           callbacks
+                                      transactionId, signed, with key  TransactionOutcomeResponse                
+                                                                       (dev: 501 until built)                    
 
-  TCB-02      Each outcome    Accepted, rejected and other  Accepted; outcome published  H           –
-              type            outcomes (TBC)                to Kafka                                 
+  TCB-02      Each outcome type       ACCEPTED, and REJECTED with a    Accepted; outcome published   H           callbacks
+                                      reason {code, timestamp}         to Kafka                                  
 
-  TCB-03      Unknown         Callback for an id never sent 404                          H           –
-              transactionId                                                                          
+  TCB-03      Unknown transactionId   Callback for an id never sent    404                           H           –
 
-  TCB-04      transactionId   Path and body ids differ      400                          H           –
-              in path ≠ body                                                                         
+  TCB-04      transactionId in path ≠ Path and body ids differ         400                           H           –
+              body                                                                                               
 
-  TCB-05      Repeated        Send twice with the same key  Same answer with             C           –
-              callback, same                                Idempotency-Replay: true;                
-              key                                           different body → 409; one                
-                                                            Kafka event                              
+  TCB-05      Repeated callback, same Send twice with the same key     Same answer with              C           –
+              key                                                      Idempotency-Replay: true;                 
+                                                                       different body → 409; one                 
+                                                                       Kafka event                               
 
-  TCB-06      Callback        Omit each header              400                          C           –
-              missing                                                                                
-              signature or                                                                           
-              key                                                                                    
+  TCB-06      Callback missing        Omit each header                 400                           C           –
+              signature or key                                                                                   
 
-  TCB-07      Callback before Callback arrives before the   As contract says (TBC)       M           –
-              the transaction transaction is recorded                                                
+  TCB-07      Callback before the     Callback arrives before the      As contract says (TBC)        M           –
+              transaction             transaction is recorded                                                    
 
-  TCB-08      REJECTED        transactionStatus: REJECTED   400 (v1.7 requires at least  H           –
-              without reasons and no reasonsForRejection    one)                                     
-  --------------------------------------------------------------------------------------------------------------
+  TCB-08      REJECTED without        reasonsForRejection absent, null 400; error field              H           callbacks
+              reasons                 or []                            reasonsForRejection                       
+
+  TCB-09      Required fields missing No transactionIdentifier; no     400; error field names it     H           callbacks
+                                      transactionStatus                                                          
+
+  TCB-10      Malformed               transactionIdentifier: "UK123"   400; error field              H           callbacks
+              transactionIdentifier                                    transactionIdentifier                     
+
+  TCB-11      Rejection reason        reasonsForRejection: [{}]        400; error field              H           callbacks
+              without a code                                           reasonsForRejection[0].code               
+
+  TCB-12      Key over the length     Key of 37 characters             400                           M           callbacks
+              limit                                                                                              
+  --------------------------------------------------------------------------------------------------------------------------
 
 4. POST /reconciliations: start a reconciliation
 
@@ -474,17 +487,20 @@ Summary
   Area                      Scenarios   In default run   @signature (off by default)
   ------------------------- ----------- ---------------- -----------------------------
   API definition            4           2                –
-  POST /transactions        45          16               5
-  Transaction callback      8           0                –
+  POST /transactions        46          18               5
+  Transaction callback      12          7                –
   POST /reconciliations     7           0                –
   Reconciliation callback   5           0                –
   GET /acquiring-accounts   4           2                –
   Cross-cutting             8           0                –
-  Total                     81          20               5
+  Total                     86          29               5
 
 Removed in v0.2: TX-34 and ACC-03 (account identifier format), as v1.7
 declares no format for AccountFullIdentifier yet. Added: TX-29, TX-46,
-TX-47, TX-48, TX-49, TCB-08. VAL-04 unit block rules added.
+TX-47, TX-48, TX-49, TCB-08. VAL-04 unit block rules added. Added from
+the service’s own unit tests: TX-52, TCB-09 to TCB-12; error body
+{code, errors[{field, code}]}; Idempotency-Key at most 36 characters;
+valid callbacks get 501 on dev until the handler is built.
 
 Needed to automate the rest: the commitment period rules (TODO in
 VAL-04), the full list of permitted unit types, the
