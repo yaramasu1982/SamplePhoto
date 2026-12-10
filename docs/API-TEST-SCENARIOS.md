@@ -86,7 +86,11 @@ Valid body fields: `transactionIdentifier`, `transactionExecutionDateTime`, `tra
 
 **VAL-04 unit block rules** (unit block requirement): start, end and total greater than zero; end ≥ start;
 `total` = end − start + 1; `unitType` a supported unit type (e.g. EUA); no duplicate or overlapping blocks in a
-message. Commitment period rules are still **TODO** in the requirement. Valid example: EUA, 777555000–777556500,
+message. Commitment period rules are still **TODO** in the requirement. Documented error messages: "total must equal (unitSerialBlockEnd -
+unitSerialBlockStart + 1)" (with expected and received values), "unitSerialBlockEnd must be greater than or equal to
+unitSerialBlockStart", "unitSerialBlockStart must be greater than zero", "Duplicate unit block detected",
+"Overlapping unit serial blocks detected: <range> overlaps with <range>". The tests check for this text and log a
+warning (not a failure) if it is missing, until the error response format is confirmed. Valid example: EUA, 777555000–777556500,
 total 1501, commit periods 3 and 3.
 
 | ID | Scenario | Steps | Expected | Pri | Auto |

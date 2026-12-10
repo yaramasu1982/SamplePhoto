@@ -42,7 +42,8 @@ src/test/resources/
 Each block needs `unitType`, `unitSerialBlockStart`, `unitSerialBlockEnd`, `total`, `originalCommitPeriod` and
 `applicableCommitPeriod`. The tests reject each missing field, values of zero or less, end before start, a total one
 too low or too high, an unknown unit type, duplicate blocks and overlapping blocks (including an overlap of one
-serial), and accept a one-serial block and two adjacent blocks.
+serial), and accept a one-serial block and two adjacent blocks. Where the requirement documents the error text, the test looks
+for it in the response and logs a `WARN documented error not in response` line if it is missing (no failure yet).
 
 Note for Examples tables: a cell that starts with `[` or `{` is read as JSON text, not run as code. That is why
 the block cells use `list(...)`.

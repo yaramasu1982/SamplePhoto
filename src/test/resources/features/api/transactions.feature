@@ -107,26 +107,31 @@ Feature: POST /transactions - process a new transaction (contract v1.7)
     And request signed.body
     When method post
     Then status 400
+    # the requirement documents the error text for some cases; until the service's error format is confirmed,
+    # a missing text is logged as a warning, not failed
+    * def documented = '<documentedError>'
+    * def text = JSON.stringify(response).toLowerCase()
+    * if (documented && !text.contains(documented.toLowerCase())) karate.log('WARN documented error not in response:', documented, '| got:', text)
 
     Examples:
-      | case                          | blocks                                                                                   |
-      | no unit blocks                | list()                                                                                       |
-      | missing unitType              | list(without(block, 'unitType'))                                                             |
-      | missing unitSerialBlockStart  | list(without(block, 'unitSerialBlockStart'))                                                 |
-      | missing unitSerialBlockEnd    | list(without(block, 'unitSerialBlockEnd'))                                                   |
-      | missing total                 | list(without(block, 'total'))                                                                |
-      | missing originalCommitPeriod  | list(without(block, 'originalCommitPeriod'))                                                 |
-      | missing applicableCommitPeriod| list(without(block, 'applicableCommitPeriod'))                                               |
-      | start is zero                 | list(karate.merge(block, { unitSerialBlockStart: 0, unitSerialBlockEnd: 99, total: 100 }))   |
-      | start is negative             | list(karate.merge(block, { unitSerialBlockStart: -10, unitSerialBlockEnd: 89, total: 100 })) |
-      | total is zero                 | list(karate.merge(block, { total: 0 }))                                                      |
-      | end before start              | list(karate.merge(block, { unitSerialBlockStart: 777556500, unitSerialBlockEnd: 777555000 })) |
-      | total one too low             | list(karate.merge(block, { total: 1500 }))                                                   |
-      | total one too high            | list(karate.merge(block, { total: 1502 }))                                                   |
-      | unsupported unitType          | list(karate.merge(block, { unitType: 'XYZ' }))                                               |
-      | duplicate blocks              | list(block, block)                                                                           |
-      | overlapping blocks            | list(block, karate.merge(block, { unitSerialBlockStart: 777556000, unitSerialBlockEnd: 777557000, total: 1001 })) |
-      | overlap of one serial         | list(block, karate.merge(block, { unitSerialBlockStart: 777556500, unitSerialBlockEnd: 777557000, total: 501 }))  |
+      | case                          | blocks                                                                                   | documentedError                                                          |
+      | no unit blocks                | list()                                                                                       |                                                                          |
+      | missing unitType              | list(without(block, 'unitType'))                                                             |                                                                          |
+      | missing unitSerialBlockStart  | list(without(block, 'unitSerialBlockStart'))                                                 |                                                                          |
+      | missing unitSerialBlockEnd    | list(without(block, 'unitSerialBlockEnd'))                                                   |                                                                          |
+      | missing total                 | list(without(block, 'total'))                                                                |                                                                          |
+      | missing originalCommitPeriod  | list(without(block, 'originalCommitPeriod'))                                                 |                                                                          |
+      | missing applicableCommitPeriod| list(without(block, 'applicableCommitPeriod'))                                               |                                                                          |
+      | start is zero                 | list(karate.merge(block, { unitSerialBlockStart: 0, unitSerialBlockEnd: 99, total: 100 }))   | unitSerialBlockStart must be greater than zero                           |
+      | start is negative             | list(karate.merge(block, { unitSerialBlockStart: -10, unitSerialBlockEnd: 89, total: 100 })) | unitSerialBlockStart must be greater than zero                           |
+      | total is zero                 | list(karate.merge(block, { total: 0 }))                                                      |                                                                          |
+      | end before start              | list(karate.merge(block, { unitSerialBlockStart: 777556500, unitSerialBlockEnd: 777555000 })) | unitSerialBlockEnd must be greater than or equal to unitSerialBlockStart |
+      | total one too low             | list(karate.merge(block, { total: 1500 }))                                                   | total must equal                                                         |
+      | total one too high            | list(karate.merge(block, { total: 1502 }))                                                   | total must equal                                                         |
+      | unsupported unitType          | list(karate.merge(block, { unitType: 'XYZ' }))                                               |                                                                          |
+      | duplicate blocks              | list(block, block)                                                                           | Duplicate unit block                                                     |
+      | overlapping blocks            | list(block, karate.merge(block, { unitSerialBlockStart: 777556000, unitSerialBlockEnd: 777557000, total: 1001 })) | Overlapping unit serial blocks                                           |
+      | overlap of one serial         | list(block, karate.merge(block, { unitSerialBlockStart: 777556500, unitSerialBlockEnd: 777557000, total: 501 }))  |                                                                          |
 
   Scenario Outline: a well-composed unit block is accepted (VAL-04) - <case>
     * def block = tx.unitBlocks[0]
