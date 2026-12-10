@@ -2,7 +2,8 @@
 
 | Item | Value |
 |---|---|
-| Project | test-automation-kafka-karate (to run inside `uk-internal-uk-eu-linking-service`) |
+| Project | test-automation-kafka-karate (to run inside the `linking-service` project) |
+| Note | Programme-specific names replaced by neutral ones |
 | Document status | **Draft v0.4**: framework built to these requirements (Appendix B); Kafka and database values still needed |
 | Date | 2026-12-07 (v0.1 and v0.2: 2026-12-06) |
 
@@ -13,7 +14,7 @@ requirement on how the test framework reads and uses those settings.
 
 ## 0. Project summary (from the team, 2026-12-07)
 
-The linking service **consumes messages from a Kafka topic and calls the EU linking service**. It
+The linking service **consumes messages from a Kafka topic and calls the partner linking service**. It
 also exposes its own endpoints and validates messages. It runs on **AWS**; which AWS service hosts it
 is not decided yet.
 
@@ -44,7 +45,7 @@ is not decided yet.
 
 | ID | Requirement |
 |---|---|
-| PRJ-01 | Besides Kafka and PostgreSQL, the suite needs the address of the **EU linking service** (or a stub of it) for each environment, so tests can check that consuming a message causes the expected call. See section 5a. |
+| PRJ-01 | Besides Kafka and PostgreSQL, the suite needs the address of the **partner linking service** (or a stub of it) for each environment, so tests can check that consuming a message causes the expected call. See section 5a. |
 | PRJ-02 | The suite needs the base URL of the **linking service's own endpoints** for each environment (section 5a). |
 | PRJ-03 | Messages are **Avro**. The test producer and consumer must use the same serializer and registry as the service (section 5.4). |
 | PRJ-04 | Kafka security must support **MSK IAM authentication** as well as SASL/SCRAM and TLS, depending on what the MSK cluster uses (KAF-03). |
@@ -79,7 +80,7 @@ against the project's actual environment.
 The suite does not run as its own repository. It sits inside an existing multi-module Gradle project:
 
 ```
-uk-internal-uk-eu-linking-service/        root Gradle build (branch ELS-17-build-...)
+linking-service/                          root Gradle build (feature branch)
   .gitattributes  .gitignore
   build.gradle  settings.gradle  gradle.properties
   gradlew  gradlew.bat  gradle/wrapper/
@@ -188,9 +189,9 @@ The registry choice decides the library and settings the tests use:
 | ID | Setting | Required | Value from project settings |
 |---|---|---|---|
 | HTTP-01 | Linking service base URL (its own endpoints) | Yes | `TBD` |
-| HTTP-02 | EU linking service base URL | Yes | `TBD` |
-| HTTP-03 | EU linking service authentication (API key, OAuth client, mTLS) | `TBD` | **secret**, env var |
-| HTTP-04 | Stub or mock of the EU linking service for local and test runs (e.g. Karate mock server or WireMock), so tests can see the calls the service makes | Yes | `TBD` |
+| HTTP-02 | Partner linking service base URL | Yes | `TBD` |
+| HTTP-03 | Partner linking service authentication (API key, OAuth client, mTLS) | `TBD` | **secret**, env var |
+| HTTP-04 | Stub or mock of the partner linking service for local and test runs (e.g. Karate mock server or WireMock), so tests can see the calls the service makes | Yes | `TBD` |
 | HTTP-05 | Timeouts for HTTP calls | No | `TBD` |
 
 ## 6. PostgreSQL settings
@@ -253,7 +254,7 @@ The registry choice decides the library and settings the tests use:
 10. Which AWS service will host the linking service (DEC-01), and is Kafka on MSK (DEC-02)?
 11. Maven or Gradle (DEC-03)? The suite follows the choice.
 12. Which schema registry: AWS Glue, Confluent, or none (DEC-05)?
-13. How does the linking service call the EU linking service (REST, authentication), and may tests use a stub of it in test environments (HTTP-04)?
+13. How does the linking service call the partner linking service (REST, authentication), and may tests use a stub of it in test environments (HTTP-04)?
 14. If the MSK cluster uses IAM authentication, how do tests get AWS credentials locally and in CI?
 15. When would a move to Java 25 be decided, and by whom (DEC-07)?
 
@@ -261,7 +262,7 @@ The registry choice decides the library and settings the tests use:
 
 | Date | What was received | Used for |
 |---|---|---|
-| 2026-12-07 | Project summary from the team (Kafka consumer calling the EU linking service, AWS, Avro, Podman, Java 21) | Section 0, 5.4, 5a, KAF-03, local environment, questions 10-15 |
+| 2026-12-07 | Project summary from the team (Kafka consumer calling the partner linking service, AWS, Avro, Podman, Java 21) | Section 0, 5.4, 5a, KAF-03, local environment, questions 10-15 |
 | 2026-12-06 | IntelliJ screenshot of the project tree and `tests/karate-kafka-gradle/build.gradle` | Sections 2a and 2b. It shows no Kafka, topic or database values. |
 
 **Still needed** (screenshots or pasted text, with passwords and keys blurred or removed):
@@ -287,7 +288,7 @@ variable names.
 | PRJ-03, DEC-04 (Avro) | Done for plain Avro binary, tested | `AvroCodec.java`, `schemas/link-request.avsc` (sample) |
 | SR-01 to SR-06 (schema registry) | Waiting for DEC-05 | dependency options commented in `build.gradle` |
 | DB-01 to DB-10 (PostgreSQL) | Done | `DbClient.java` |
-| HTTP-01 to HTTP-05, PRJ-01, PRJ-02 (endpoints, EU linking stub) | Stub done, tested; real API `TBD` | `mocks/eu-linking-stub.feature` |
+| HTTP-01 to HTTP-05, PRJ-01, PRJ-02 (endpoints, partner linking stub) | Stub done, tested; real API `TBD` | `mocks/eu-linking-stub.feature` |
 | PRJ-05, DEC-08 (Podman local environment) | Done; not run here | `compose.yaml` |
 | RUN-01 to RUN-05 (one thread, unique ids, timeouts, reports, no secrets in logs) | Done | `KarateRunner.java`, `KafkaConfig.describe` |
 | PRJ-06 (Java 21 now, check 25 later) | Builds on Java 21 | `build.gradle` |
