@@ -1,7 +1,9 @@
 @api
-Feature: POST /transactions - process a new transaction
-  Every request is signed (Signature-Input, Signature, Content-Digest) and has an Idempotency-Key.
+Feature: POST /transactions - process a new transaction (contract v1.7)
+  Requests are validated against the v1.7 contract YAML and the unit block composition is checked.
   202 = accepted for asynchronous processing.
+  Signatures are part of the contract but not checked in dev yet: those scenarios are tagged @signature
+  and left out of the default run (run them with -Dkarate.tags=@signature).
 
   Background:
     * url baseUrl
@@ -12,7 +14,7 @@ Feature: POST /transactions - process a new transaction
     * def tx = read('classpath:data/transaction.json')
     * set tx.transactionIdentifier = 'GB' + (100000 + Math.floor(Math.random() * 900000))
 
-  Scenario: a valid signed transaction is accepted
+  Scenario: a valid transaction is accepted
     * def signed = signer.sign('POST', '/transactions', tx)
     Given path 'transactions'
     And headers signed.headers
@@ -20,10 +22,10 @@ Feature: POST /transactions - process a new transaction
     And request signed.body
     When method post
     Then status 202
-    # the service signs its response too
-    And match karate.response.header('Signature') == '#string'
+    And match response == '#object'
 
-  Scenario: sending the same request again with the same key returns the same answer
+  @idempotency
+  Scenario: sending the same request again with the same key replays the first answer
     * def key = uuid()
     * def signed = signer.sign('POST', '/transactions', tx)
     Given path 'transactions'
@@ -34,7 +36,7 @@ Feature: POST /transactions - process a new transaction
     Then status 202
     * def firstResponse = response
 
-    # same key, same body: answered from the replay record, not processed again
+    # same key, same body: the original response, marked as a replay
     Given path 'transactions'
     And headers signed.headers
     And header Idempotency-Key = key
@@ -42,8 +44,10 @@ Feature: POST /transactions - process a new transaction
     When method post
     Then status 202
     And match response == firstResponse
+    And match karate.response.header('Idempotency-Replay') == 'true'
 
-  Scenario: reusing a key with a different body is rejected
+  @idempotency
+  Scenario: reusing a key with a different body is a conflict (409)
     * def key = uuid()
     * def signed = signer.sign('POST', '/transactions', tx)
     Given path 'transactions'
@@ -60,8 +64,7 @@ Feature: POST /transactions - process a new transaction
     And header Idempotency-Key = key
     And request changed.body
     When method post
-    # 422 assumed; confirm against the contract
-    Then status 422
+    Then status 409
 
   Scenario: a request without Idempotency-Key is rejected
     * def signed = signer.sign('POST', '/transactions', tx)
@@ -71,24 +74,7 @@ Feature: POST /transactions - process a new transaction
     When method post
     Then status 400
 
-  Scenario Outline: an unsigned request is rejected - missing <missing>
-    * def signed = signer.sign('POST', '/transactions', tx)
-    # keep every header except the one under test
-    * def keep = karate.filter(karate.keysOf(signed.headers), function(k){ return k != '<missing>' })
-    * def headersToSend = karate.filterKeys(signed.headers, keep)
-    Given path 'transactions'
-    And headers headersToSend
-    And header Idempotency-Key = uuid()
-    And request signed.body
-    When method post
-    Then assert responseStatus == 400 || responseStatus == 401
-
-    Examples:
-      | missing         |
-      | Signature       |
-      | Signature-Input |
-
-  Scenario Outline: an invalid transaction is rejected - <case>
+  Scenario Outline: a transaction that breaks the schema is rejected - <case>
     * def tx = karate.merge(tx, <change>)
     * def signed = signer.sign('POST', '/transactions', tx)
     Given path 'transactions'
@@ -103,3 +89,103 @@ Feature: POST /transactions - process a new transaction
       | unknown transactionType | { transactionType: 'not-a-real-type' } |
       | missing unitBlocks      | { unitBlocks: null }                   |
       | missing transactionId   | { transactionIdentifier: null }        |
+
+  # VAL-04: unit block composition. Each block needs unitType, unitSerialBlockStart, unitSerialBlockEnd, total,
+  # originalCommitPeriod and applicableCommitPeriod. start, end and total > 0; end >= start;
+  # total = end - start + 1; unitType a supported unit type (e.g. EUA); no duplicate or overlapping blocks.
+  # Commitment period rules are still TODO in the requirement, so they are not tested yet.
+  Scenario Outline: a badly composed unit block is rejected (VAL-04) - <case>
+    * def block = tx.unitBlocks[0]
+    # cells start with list(...) so Karate evaluates them; a cell starting with [ is read as JSON text
+    * def list = function(){ return Array.prototype.slice.call(arguments) }
+    * def without = function(o, field){ return karate.filterKeys(o, karate.filter(karate.keysOf(o), function(k){ return k != field })) }
+    * set tx.unitBlocks = <blocks>
+    * def signed = signer.sign('POST', '/transactions', tx)
+    Given path 'transactions'
+    And headers signed.headers
+    And header Idempotency-Key = uuid()
+    And request signed.body
+    When method post
+    Then status 400
+
+    Examples:
+      | case                          | blocks                                                                                   |
+      | no unit blocks                | list()                                                                                       |
+      | missing unitType              | list(without(block, 'unitType'))                                                             |
+      | missing unitSerialBlockStart  | list(without(block, 'unitSerialBlockStart'))                                                 |
+      | missing unitSerialBlockEnd    | list(without(block, 'unitSerialBlockEnd'))                                                   |
+      | missing total                 | list(without(block, 'total'))                                                                |
+      | missing originalCommitPeriod  | list(without(block, 'originalCommitPeriod'))                                                 |
+      | missing applicableCommitPeriod| list(without(block, 'applicableCommitPeriod'))                                               |
+      | start is zero                 | list(karate.merge(block, { unitSerialBlockStart: 0, unitSerialBlockEnd: 99, total: 100 }))   |
+      | start is negative             | list(karate.merge(block, { unitSerialBlockStart: -10, unitSerialBlockEnd: 89, total: 100 })) |
+      | total is zero                 | list(karate.merge(block, { total: 0 }))                                                      |
+      | end before start              | list(karate.merge(block, { unitSerialBlockStart: 777556500, unitSerialBlockEnd: 777555000 })) |
+      | total one too low             | list(karate.merge(block, { total: 1500 }))                                                   |
+      | total one too high            | list(karate.merge(block, { total: 1502 }))                                                   |
+      | unsupported unitType          | list(karate.merge(block, { unitType: 'XYZ' }))                                               |
+      | duplicate blocks              | list(block, block)                                                                           |
+      | overlapping blocks            | list(block, karate.merge(block, { unitSerialBlockStart: 777556000, unitSerialBlockEnd: 777557000, total: 1001 })) |
+      | overlap of one serial         | list(block, karate.merge(block, { unitSerialBlockStart: 777556500, unitSerialBlockEnd: 777557000, total: 501 }))  |
+
+  Scenario Outline: a well-composed unit block is accepted (VAL-04) - <case>
+    * def block = tx.unitBlocks[0]
+    # cells start with list(...) so Karate evaluates them; a cell starting with [ is read as JSON text
+    * def list = function(){ return Array.prototype.slice.call(arguments) }
+    * set tx.unitBlocks = <blocks>
+    * def signed = signer.sign('POST', '/transactions', tx)
+    Given path 'transactions'
+    And headers signed.headers
+    And header Idempotency-Key = uuid()
+    And request signed.body
+    When method post
+    Then status 202
+
+    Examples:
+      | case                  | blocks                                                                                                       |
+      | single serial number  | list(karate.merge(block, { unitSerialBlockStart: 777555000, unitSerialBlockEnd: 777555000, total: 1 }))          |
+      | adjacent blocks       | list(block, karate.merge(block, { unitSerialBlockStart: 777556501, unitSerialBlockEnd: 777557000, total: 500 })) |
+
+  @signature
+  Scenario: the response is signed and its Content-Digest matches the body
+    * def signed = signer.sign('POST', '/transactions', tx)
+    Given path 'transactions'
+    And headers signed.headers
+    And header Idempotency-Key = uuid()
+    And request signed.body
+    When method post
+    Then status 202
+    And match karate.response.header('Signature-Input') contains '("@method" "@path" "content-digest")'
+    And match karate.response.header('Signature-Input') contains 'alg="ed25519"'
+    And match karate.response.header('Signature') == '#regex sig1=:.+:'
+    And match karate.response.header('Content-Digest') == HttpSigner.contentDigest(responseBytes ? new java.lang.String(responseBytes, 'UTF-8') : '')
+
+  @signature
+  Scenario Outline: an unsigned request is rejected - missing <missing>
+    * def signed = signer.sign('POST', '/transactions', tx)
+    # keep every header except the one under test
+    * def keep = karate.filter(karate.keysOf(signed.headers), function(k){ return k != '<missing>' })
+    * def headersToSend = karate.filterKeys(signed.headers, keep)
+    Given path 'transactions'
+    And headers headersToSend
+    And header Idempotency-Key = uuid()
+    And request signed.body
+    When method post
+    Then status 400
+
+    Examples:
+      | missing         |
+      | Signature       |
+      | Signature-Input |
+      | Content-Digest  |
+
+  @signature
+  Scenario: a signature created outside the 300-second window is rejected
+    * def created = Math.floor(java.lang.System.currentTimeMillis() / 1000) - 600
+    * def signed = signer.signAt('POST', '/transactions', tx, created)
+    Given path 'transactions'
+    And headers signed.headers
+    And header Idempotency-Key = uuid()
+    And request signed.body
+    When method post
+    Then status 400

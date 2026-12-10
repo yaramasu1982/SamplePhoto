@@ -2,7 +2,7 @@
   "baseUrl": "http://localhost:8080",
   "signing": {
     "mode": "rfc9421",
-    "keyId": "karate-test-key",
+    "keyId": null,
     "privateKeyPath": null
   },
   "testData": {

@@ -4,17 +4,22 @@
 |---|---|
 | API under test | Linking service API, OpenAPI 3.1 (`/v3/api-docs`) |
 | Base URL (local) | `http://localhost:8080` (Swagger UI: `http://localhost:8080/swagger-ui/index.html`) |
-| Source | Swagger definition on localhost:8080 (2026-12-08); programme-specific terms replaced by neutral ones |
-| Status | **Draft v0.1 for review** |
+| Source | Contract YAML v1.7 (proposed), plus the Swagger definition on localhost:8080; programme-specific terms replaced by neutral ones |
+| Status | **Draft v0.2 for review** (aligned with v1.7) |
 
 Each endpoint is called on the base URL, e.g. `POST http://localhost:8080/transactions`.
 
 **Common rules from the API definition:**
-- POST requests must be signed: `Signature-Input` and `Signature` headers (HTTP Message Signatures, RFC 9421).
+- POST requests must be signed: `Signature-Input`, `Signature` and `Content-Digest` headers (HTTP Message Signatures, RFC 9421).
+  v1.7 profile: components exactly `@method`, `@path`, `content-digest`; parameters `created` (Unix seconds) and
+  `alg="ed25519"`; replay window 300 seconds. **The dev service does not check signatures yet**: those
+  scenarios are tagged `@signature` and left out of the default run.
 - POST requests must carry an `Idempotency-Key` header (client-generated, unique).
-- A repeated key within the **7-day** replay period must be answered from the stored record, not processed again (contract amendment 6).
+- A repeated key within the **7-day** replay period gets the original response with header `Idempotency-Replay: true`;
+  the same key with a different request gets **409 Conflict** (v1.7).
 - The server signs its response the same way, for operations that need non-repudiation.
-- `POST /transactions` is asynchronous: **202** means accepted for processing.
+- `POST /transactions` is asynchronous: **202** means accepted for processing. Errors: 400, 409, 500.
+- The dev service validates every request against the v1.7 schema and checks unit block composition.
 
 **Legend:** Priority **C** critical, **H** high, **M** medium. Expected codes marked **TBC** are assumptions to
 confirm against the contract. **Auto** names the feature file that already covers the scenario
@@ -28,7 +33,7 @@ confirm against the contract. **Auto** names the feature file that already cover
 |---|---|---|---|---|---|
 | API-01 | Definition is published | GET `/v3/api-docs` | 200; `openapi` is 3.1.x | H | api-docs |
 | API-02 | All operations are present | Read `paths` in `/v3/api-docs` | Contains `/transactions`, `/transactions/{transactionId}/response`, `/reconciliations`, `/reconciliation/{reconciliationId}/response`, `/acquiring-accounts/{full-identifier}` | H | api-docs |
-| API-03 | Definition matches the agreed contract | Compare `/v3/api-docs` with the v1.6 contract YAML | No missing or changed operations, fields or codes | H | – |
+| API-03 | Definition matches the agreed contract | Compare `/v3/api-docs` with the v1.7 contract YAML | No missing or changed operations, fields or codes | H | – |
 | API-04 | Swagger UI loads | Open `/swagger-ui/index.html` | Page loads and lists the operations | M | – |
 
 ## 2. POST /transactions: process a new transaction
@@ -38,18 +43,18 @@ confirm against the contract. **Auto** names the feature file that already cover
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
 | TX-01 | Valid transaction accepted | POST a valid body, signed, with a new `Idempotency-Key` | **202** accepted for async processing | C | transactions |
-| TX-02 | Response is signed | Same as TX-01 | Response has `Signature` and `Signature-Input` headers; signature verifies with the server's public key | C | transactions (presence only) |
+| TX-02 | Response is signed | Same as TX-01 | Response has `Signature-Input`, `Signature` and `Content-Digest`; digest matches the body; signature verifies with the server's public key | C | transactions `@signature` (headers and digest) |
 | TX-03 | Transaction is passed on through Kafka | TX-01, then read the linking topic | One event on the agreed topic, with the same `transactionIdentifier` and correlation id | C | – (needs Kafka) |
 | TX-04 | Outcome arrives later by callback | TX-01, then wait for the outcome callback | Outcome sent to `/transactions/{transactionId}/response` | H | – |
-| TX-05 | Several unit blocks | Body with 2+ non-overlapping unit blocks | 202 | H | – |
+| TX-05 | Several unit blocks | Body with 2 adjacent, non-overlapping blocks (second starts at first end + 1) | 202 | H | transactions |
 | TX-06 | Each unit type | One request per allowed `unitType` (e.g. EUA; others TBC) | 202 for each | M | – |
 
 ### 2.2 Idempotency (Idempotency-Key)
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| TX-10 | Repeat with same key and body | Send the same request twice with the same key | Second call returns the **same status and body**; only one Kafka event | C | transactions (response) |
-| TX-11 | Same key, different body | Reuse a key with a changed body | Rejected, **422** (TBC); nothing published | C | transactions |
+| TX-10 | Repeat with same key and body | Send the same request twice with the same key | Second call returns the **same status and body** and header `Idempotency-Replay: true`; only one Kafka event | C | transactions |
+| TX-11 | Same key, different body | Reuse a key with a changed body | **409 Conflict** (v1.7); nothing published | C | transactions |
 | TX-12 | Missing key | Omit `Idempotency-Key` | **400** | C | transactions |
 | TX-13 | Empty or malformed key | Key = "" or over the length limit | 400 | M | – |
 | TX-14 | Repeat within 7 days | Repeat a request after some hours (or with a clock-shifted test) | Answered from the replay record, not processed again | H | – |
@@ -61,42 +66,52 @@ confirm against the contract. **Auto** names the feature file that already cover
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| TX-20 | Missing `Signature` | Omit the header | **401** or 400 (TBC) | C | transactions |
-| TX-21 | Missing `Signature-Input` | Omit the header | 401 or 400 (TBC) | C | transactions |
+| TX-20 | Missing `Signature` | Omit the header | **400** (v1.7 lists no 401) | C | transactions `@signature` |
+| TX-21 | Missing `Signature-Input` | Omit the header | 400 | C | transactions `@signature` |
 | TX-22 | Tampered body | Sign, then change one field in the body | Rejected (401 TBC) | C | – |
 | TX-23 | Wrong key | Sign with a key the server doesn't trust | Rejected | C | – |
-| TX-24 | Unknown `keyid` | `keyid` not registered | Rejected | H | – |
-| TX-25 | Unsupported algorithm | `alg` not allowed | Rejected | H | – |
+| TX-24 | Unknown `keyid` | `keyid` not registered | Rejected (TBC: v1.7 profile does not list `keyid`) | H | – |
+| TX-25 | Unsupported algorithm | `alg` other than `ed25519` | Rejected | H | – |
 | TX-26 | Digest mismatch | `Content-Digest` doesn't match the body | Rejected | H | – |
-| TX-27 | Old signature (replay window) | `created` outside the allowed window | Rejected | H | – |
+| TX-27 | Old signature (replay window) | `created` 600 s in the past (window is 300 s) | Rejected (400) | H | transactions `@signature` |
 | TX-28 | Signature for a different path | Sign for `/reconciliations`, send to `/transactions` | Rejected | M | – |
+| TX-29 | Missing `Content-Digest` | Omit the header (required on every signed message) | 400 | H | transactions `@signature` |
 
 ### 2.4 Validation of the body
 
 Valid body fields: `transactionIdentifier`, `transactionExecutionDateTime`, `transactionType`,
 `transferringEtsCode`, `transferringAccountFullIdentifier`, `acquiringEtsCode`, `acquiringAccountFullIdentifier`,
-`unitBlocks[]` (`unitType`, `unitSerialBlockStart`, `unitSerialBlockEnd`, more TBC).
+`unitBlocks[]` with six mandatory fields: `unitType`, `unitSerialBlockStart`, `unitSerialBlockEnd`, `total`,
+`originalCommitPeriod`, `applicableCommitPeriod`.
+
+**VAL-04 unit block rules** (unit block requirement): start, end and total greater than zero; end ≥ start;
+`total` = end − start + 1; `unitType` a supported unit type (e.g. EUA); no duplicate or overlapping blocks in a
+message. Commitment period rules are still **TODO** in the requirement. Valid example: EUA, 777555000–777556500,
+total 1501, commit periods 3 and 3.
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| TX-30 | Each mandatory field missing | One request per field, that field removed | 400 with the field named | C | transactions (3 fields) |
+| TX-30 | Each mandatory field missing | One request per field, that field removed | 400; error `field` names it | C | transactions (transactionIdentifier, unitBlocks, and all six block fields) |
 | TX-31 | Unknown `transactionType` | `transactionType: "not-a-real-type"` | 400 | H | transactions |
 | TX-32 | Bad date-time | `transactionExecutionDateTime` not ISO 8601, or no time zone | 400 | H | – |
 | TX-33 | Bad scheme code | `transferringEtsCode` / `acquiringEtsCode` not an allowed scheme code | 400 | H | – |
-| TX-34 | Bad account identifier format | Account identifier not matching the pattern (TBC) | 400 | H | – |
-| TX-35 | Empty `unitBlocks` | `unitBlocks: []` | 400 | H | – |
-| TX-36 | Block end before start | `unitSerialBlockEnd` < `unitSerialBlockStart` | 400 | H | – |
-| TX-37 | Negative serial numbers | Negative start or end | 400 | M | – |
-| TX-38 | Overlapping blocks | Two blocks whose ranges overlap | 400 (VAL-04) | H | – |
-| TX-39 | Duplicate blocks | The same block twice | 400 (VAL-04) | H | – |
-| TX-40 | Unknown `unitType` | `unitType: "XYZ"` | 400 | M | – |
+| TX-35 | Empty `unitBlocks` | `unitBlocks: []` | 400 | H | transactions |
+| TX-36 | Block end before start | `unitSerialBlockEnd` < `unitSerialBlockStart` | 400 | H | transactions |
+| TX-37 | Values not positive | Start 0, start negative, total 0 | 400 (VAL-04) | H | transactions |
+| TX-38 | Overlapping blocks | Two blocks overlapping by many serials, and by exactly one | 400 (VAL-04) | H | transactions |
+| TX-39 | Duplicate blocks | The same block twice | 400 (VAL-04) | H | transactions |
+| TX-40 | Unknown `unitType` | `unitType: "XYZ"` | 400 (VAL-04) | H | transactions |
 | TX-41 | Path, header and body identifiers disagree | Where identifiers appear twice, make them differ | 400 (VAL-02) | H | – |
 | TX-42 | Wrong direction for the scheme codes | Scheme code combination not allowed for this direction | 400 (VAL-02) | H | – |
 | TX-43 | Extra unknown field | Add a field not in the schema | As contract says (rejected or ignored, TBC) | M | – |
 | TX-44 | Not JSON / wrong content type | Malformed JSON, or `Content-Type: text/plain` | 400 / 415 | M | – |
 | TX-45 | Field length limits | Strings at and over the maximum length | At max: 202; over: 400 | M | – |
+| TX-46 | Block `total` doesn't match the range | Range 777555000–777556500 with total 1500 and 1502 (correct: 1501) | 400 (VAL-04) | H | transactions |
+| TX-47 | Block without `total` | Remove `total` from a block | 400 | H | transactions |
+| TX-48 | Block of one serial number | start = end, total 1 | 202 | H | transactions |
+| TX-49 | Commitment period rules | `originalCommitPeriod` / `applicableCommitPeriod` against the business rules of both schemes | TODO in the requirement | M | – |
 
-#### 2.5 Validation boundary (the service must not apply business rules)
+### 2.5 Validation boundary (the service must not apply business rules)
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
@@ -107,19 +122,20 @@ Valid body fields: `transactionIdentifier`, `transactionExecutionDateTime`, `tra
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| TCB-01 | Valid outcome callback | POST outcome for a known `transactionId`, signed, with key | 200/204 (TBC) | C | callbacks-and-accounts (placeholder body) |
+| TCB-01 | Valid outcome callback | POST outcome for a known `transactionId`, signed, with key | **202** "outcome stored", body `TransactionOutcomeResponse` | C | – |
 | TCB-02 | Each outcome type | Accepted, rejected and other outcomes (TBC) | Accepted; outcome published to Kafka | H | – |
-| TCB-03 | Unknown transactionId | Callback for an id never sent | 404 (TBC) | H | – |
+| TCB-03 | Unknown transactionId | Callback for an id never sent | 404 | H | – |
 | TCB-04 | `transactionId` in path ≠ body | Path and body ids differ | 400 | H | – |
-| TCB-05 | Repeated callback, same key | Send twice with the same key | Same answer; one Kafka event | C | – |
-| TCB-06 | Callback missing signature or key | Omit each header | 400 / 401 | C | – |
+| TCB-05 | Repeated callback, same key | Send twice with the same key | Same answer with `Idempotency-Replay: true`; different body → 409; one Kafka event | C | – |
+| TCB-06 | Callback missing signature or key | Omit each header | 400 | C | – |
 | TCB-07 | Callback before the transaction | Callback arrives before the transaction is recorded | As contract says (TBC) | M | – |
+| TCB-08 | REJECTED without reasons | `transactionStatus: REJECTED` and no `reasonsForRejection` | 400 (v1.7 requires at least one) | H | – |
 
 ## 4. POST /reconciliations: start a reconciliation
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| REC-01 | Valid reconciliation | POST a valid body, signed, with key | 202 (TBC) | C | callbacks-and-accounts (placeholder body) |
+| REC-01 | Valid reconciliation | POST a valid body, signed, with key | 202 (TBC; reconciliation changes in v1.7 not agreed yet) | C | – |
 | REC-02 | Period dates in wrong order | End before start | 400 (VAL-05) | H | – |
 | REC-03 | Incomplete totals | Totals entries missing | 400 (VAL-05) | H | – |
 | REC-04 | Duplicate totals | The same total twice | 400 (VAL-05) | H | – |
@@ -134,7 +150,7 @@ Worth confirming this is intended in the contract.
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| RCB-01 | Valid outcome callback | POST outcome for a known `reconciliationId` | 200/204 (TBC) | C | callbacks-and-accounts (placeholder body) |
+| RCB-01 | Valid outcome callback | POST outcome for a known `reconciliationId` | 200/204 (TBC) | C | – |
 | RCB-02 | Unknown reconciliationId | Id never started | 404 (TBC) | H | – |
 | RCB-03 | Path id ≠ body id | Ids differ | 400 | H | – |
 | RCB-04 | Repeat with same key | Send twice | Same answer, one Kafka event | C | – |
@@ -144,9 +160,8 @@ Worth confirming this is intended in the contract.
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| ACC-01 | Known valid account | GET with a known identifier | 200 with account validation result | C | callbacks-and-accounts |
-| ACC-02 | Unknown account | GET with an identifier that doesn't exist | 404 (TBC) | H | callbacks-and-accounts |
-| ACC-03 | Malformed identifier | Identifier not matching the pattern | 400 | H | – |
+| ACC-01 | Known valid account | GET with a known identifier | 200 with account validation result | C | accounts |
+| ACC-02 | Unknown account | GET with an identifier that doesn't exist | 404 (TBC) | H | accounts |
 | ACC-04 | Special characters | Identifier with `/`, spaces or encoded characters | 400, or handled safely; never a 500 | M | – |
 | ACC-05 | Signature on GET (if required) | GET signed / unsigned | As contract says (TBC: GET signs an empty string) | M | – |
 
@@ -154,7 +169,7 @@ Worth confirming this is intended in the contract.
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| X-01 | Error responses follow the contract's error model | Trigger 400, 401, 404, 422 | Every error body matches the error schema | H | – |
+| X-01 | Error responses follow the contract's error model | Trigger 400, 404, 409 | Every error body matches the error schema (`ErrorCodeDetails` with `field`, `timestamp`) | H | – |
 | X-02 | Correlation | Send a request with a correlation id | Same id in the response, Kafka event, audit record and logs (FR-05) | C | – |
 | X-03 | Audit record | Any accepted or rejected request | An audit record is written, including for rejections (VAL-09) | C | – |
 | X-04 | No secrets in logs | Run the suite, check logs | No keys, signatures or full payloads with personal data in logs | H | – |
@@ -167,17 +182,21 @@ Worth confirming this is intended in the contract.
 
 ## Summary
 
-| Area | Scenarios | Automated now |
-|---|---|---|
-| API definition | 4 | 2 |
-| POST /transactions | 41 | 9 |
-| Transaction callback | 7 | 1 (placeholder body) |
-| POST /reconciliations | 7 | 1 (placeholder body) |
-| Reconciliation callback | 5 | 1 (placeholder body) |
-| GET /acquiring-accounts | 5 | 2 |
-| Cross-cutting | 8 | 0 |
-| **Total** | **77** | **16** |
+| Area | Scenarios | In default run | `@signature` (off by default) |
+|---|---|---|---|
+| API definition | 4 | 2 | – |
+| POST /transactions | 45 | 16 | 5 |
+| Transaction callback | 8 | 0 | – |
+| POST /reconciliations | 7 | 0 | – |
+| Reconciliation callback | 5 | 0 | – |
+| GET /acquiring-accounts | 4 | 2 | – |
+| Cross-cutting | 8 | 0 | – |
+| **Total** | **81** | **20** | **5** |
 
-**Needed to automate the rest:** request body schemas for the callbacks and reconciliation (Swagger
-"Schema" tab), allowed values for scheme codes, unit types and transaction types, the account identifier
-pattern, the expected error codes (TBC items), and the server's public key for verifying response signatures.
+Removed in v0.2: TX-34 and ACC-03 (account identifier format), as v1.7 declares no format for
+`AccountFullIdentifier` yet. Added: TX-29, TX-46, TX-47, TX-48, TX-49, TCB-08. VAL-04 unit block rules added.
+
+**Needed to automate the rest:** the commitment period rules (TODO in VAL-04), the full list of permitted unit types, the
+`TransactionOutcomeRequest` and reconciliation schemas, allowed values for scheme codes, unit types and transaction
+types, the account identifier format once agreed, and, once dev checks signatures, the key the service trusts and
+its public key for verifying response signatures.

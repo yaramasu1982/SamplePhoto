@@ -1,319 +1,487 @@
 Linking API: Test Scenarios
 
-  Item               Value
-  ------------------ ------------------------------------------------------------------------------------------------------
-  API under test     Linking service API, OpenAPI 3.1 (/v3/api-docs)
-  Base URL (local)   http://localhost:8080 (Swagger UI: http://localhost:8080/swagger-ui/index.html)
-  Source             Swagger definition on localhost:8080 (2026-12-08); programme-specific terms replaced by neutral ones
-  Status             Draft v0.1 for review
+  ----------------------------------------------------------------------------------
+  Item                                Value
+  ----------------------------------- ----------------------------------------------
+  API under test                      Linking service API, OpenAPI 3.1
+                                      (/v3/api-docs)
 
-Each endpoint is called on the base URL, e.g. POST http://localhost:8080/transactions.
+  Base URL (local)                    http://localhost:8080 (Swagger UI:
+                                      http://localhost:8080/swagger-ui/index.html)
 
-Common rules from the API definition: - POST requests must be signed: Signature-Input and Signature headers (HTTP Message Signatures, RFC
-9421). - POST requests must carry an Idempotency-Key header (client-generated, unique). - A repeated key within the 7-day replay period must
-be answered from the stored record, not processed again (contract amendment 6). - The server signs its response the same way, for operations
-that need non-repudiation. - POST /transactions is asynchronous: 202 means accepted for processing.
+  Source                              Contract YAML v1.7 (proposed), plus the
+                                      Swagger definition on localhost:8080;
+                                      programme-specific terms replaced by neutral
+                                      ones
 
-Legend: Priority C critical, H high, M medium. Expected codes marked TBC are assumptions to confirm against the contract. Auto names the
-feature file that already covers the scenario (src/test/resources/features/api/).
+  Status                              Draft v0.2 for review (aligned with v1.7)
+  ----------------------------------------------------------------------------------
 
---------------------------------------------------------------------------------------------------------------------------------------------
+Each endpoint is called on the base URL,
+e.g. POST http://localhost:8080/transactions.
+
+Common rules from the API definition: - POST requests must be signed:
+Signature-Input, Signature and Content-Digest headers (HTTP Message
+Signatures, RFC 9421). v1.7 profile: components exactly @method, @path,
+content-digest; parameters created (Unix seconds) and alg="ed25519";
+replay window 300 seconds. The dev service does not check signatures
+yet: those scenarios are tagged @signature and left out of the default
+run. - POST requests must carry an Idempotency-Key header
+(client-generated, unique). - A repeated key within the 7-day replay
+period gets the original response with header Idempotency-Replay: true;
+the same key with a different request gets 409 Conflict (v1.7). - The
+server signs its response the same way, for operations that need
+non-repudiation. - POST /transactions is asynchronous: 202 means
+accepted for processing. Errors: 400, 409, 500. - The dev service
+validates every request against the v1.7 schema and checks unit block
+composition.
+
+Legend: Priority C critical, H high, M medium. Expected codes marked TBC
+are assumptions to confirm against the contract. Auto names the feature
+file that already covers the scenario
+(src/test/resources/features/api/).
+
+------------------------------------------------------------------------
 
 1. API definition
 
-  -----------------------------------------------------------------------------------------------------------------------------------------------------------------------
-  ID                      Scenario                Steps                    Expected                                       Pri                     Auto
-  ----------------------- ----------------------- ------------------------ ---------------------------------------------- ----------------------- -----------------------
-  API-01                  Definition is published GET /v3/api-docs         200; openapi is 3.1.x                          H                       api-docs
+  ------------------------------------------------------------------------------------------------------------------------
+  ID          Scenario     Steps                    Expected                                       Pri         Auto
+  ----------- ------------ ------------------------ ---------------------------------------------- ----------- -----------
+  API-01      Definition   GET /v3/api-docs         200; openapi is 3.1.x                          H           api-docs
+              is published                                                                                     
 
-  API-02                  All operations are      Read paths in            Contains /transactions,                        H                       api-docs
-                          present                 /v3/api-docs             /transactions/{transactionId}/response,                                
-                                                                           /reconciliations,                                                      
-                                                                           /reconciliation/{reconciliationId}/response,                           
-                                                                           /acquiring-accounts/{full-identifier}                                  
+  API-02      All          Read paths in            Contains /transactions,                        H           api-docs
+              operations   /v3/api-docs             /transactions/{transactionId}/response,                    
+              are present                           /reconciliations,                                          
+                                                    /reconciliation/{reconciliationId}/response,               
+                                                    /acquiring-accounts/{full-identifier}                      
 
-  API-03                  Definition matches the  Compare /v3/api-docs     No missing or changed operations, fields or    H                       –
-                          agreed contract         with the v1.6 contract   codes                                                                  
-                                                  YAML                                                                                            
+  API-03      Definition   Compare /v3/api-docs     No missing or changed operations, fields or    H           –
+              matches the  with the v1.7 contract   codes                                                      
+              agreed       YAML                                                                                
+              contract                                                                                         
 
-  API-04                  Swagger UI loads        Open                     Page loads and lists the operations            M                       –
-                                                  /swagger-ui/index.html                                                                          
-  -----------------------------------------------------------------------------------------------------------------------------------------------------------------------
+  API-04      Swagger UI   Open                     Page loads and lists the operations            M           –
+              loads        /swagger-ui/index.html                                                              
+  ------------------------------------------------------------------------------------------------------------------------
 
 2. POST /transactions: process a new transaction
 
 2.1 Happy path
 
-  ----------------------------------------------------------------------------------------------------------------------------------------------------------------
-  ID                      Scenario                Steps                   Expected                                 Pri                     Auto
-  ----------------------- ----------------------- ----------------------- ---------------------------------------- ----------------------- -----------------------
-  TX-01                   Valid transaction       POST a valid body,      202 accepted for async processing        C                       transactions
-                          accepted                signed, with a new                                                                       
-                                                  Idempotency-Key                                                                          
+  ---------------------------------------------------------------------------------------------------------------
+  ID          Scenario      Steps             Expected                                 Pri         Auto
+  ----------- ------------- ----------------- ---------------------------------------- ----------- --------------
+  TX-01       Valid         POST a valid      202 accepted for async processing        C           transactions
+              transaction   body, signed,                                                          
+              accepted      with a new                                                             
+                            Idempotency-Key                                                        
 
-  TX-02                   Response is signed      Same as TX-01           Response has Signature and               C                       transactions (presence
-                                                                          Signature-Input headers; signature                               only)
-                                                                          verifies with the server’s public key                            
+  TX-02       Response is   Same as TX-01     Response has Signature-Input, Signature  C           transactions
+              signed                          and Content-Digest; digest matches the               @signature
+                                              body; signature verifies with the                    (headers and
+                                              server’s public key                                  digest)
 
-  TX-03                   Transaction is passed   TX-01, then read the    One event on the agreed topic, with the  C                       – (needs Kafka)
-                          on through Kafka        linking topic           same transactionIdentifier and                                   
-                                                                          correlation id                                                   
+  TX-03       Transaction   TX-01, then read  One event on the agreed topic, with the  C           – (needs
+              is passed on  the linking topic same transactionIdentifier and                       Kafka)
+              through Kafka                   correlation id                                       
 
-  TX-04                   Outcome arrives later   TX-01, then wait for    Outcome sent to                          H                       –
-                          by callback             the outcome callback    /transactions/{transactionId}/response                           
+  TX-04       Outcome       TX-01, then wait  Outcome sent to                          H           –
+              arrives later for the outcome   /transactions/{transactionId}/response               
+              by callback   callback                                                               
 
-  TX-05                   Several unit blocks     Body with 2+            202                                      H                       –
-                                                  non-overlapping unit                                                                     
-                                                  blocks                                                                                   
+  TX-05       Several unit  Body with 2       202                                      H           transactions
+              blocks        adjacent,                                                              
+                            non-overlapping                                                        
+                            blocks (second                                                         
+                            starts at first                                                        
+                            end + 1)                                                               
 
-  TX-06                   Each unit type          One request per allowed 202 for each                             M                       –
-                                                  unitType (e.g. EUA;                                                                      
-                                                  others TBC)                                                                              
-  ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+  TX-06       Each unit     One request per   202 for each                             M           –
+              type          allowed unitType                                                       
+                            (e.g. EUA; others                                                      
+                            TBC)                                                                   
+  ---------------------------------------------------------------------------------------------------------------
 
 2.2 Idempotency (Idempotency-Key)
 
-  -----------------------------------------------------------------------------------------------------------------------------------------------
-  ID                      Scenario                Steps                   Expected                Pri                     Auto
-  ----------------------- ----------------------- ----------------------- ----------------------- ----------------------- -----------------------
-  TX-10                   Repeat with same key    Send the same request   Second call returns the C                       transactions (response)
-                          and body                twice with the same key same status and body;                           
-                                                                          only one Kafka event                            
+  -------------------------------------------------------------------------------------------------
+  ID          Scenario     Steps             Expected                    Pri         Auto
+  ----------- ------------ ----------------- --------------------------- ----------- --------------
+  TX-10       Repeat with  Send the same     Second call returns the     C           transactions
+              same key and request twice     same status and body and                
+              body         with the same key header                                  
+                                             Idempotency-Replay: true;               
+                                             only one Kafka event                    
 
-  TX-11                   Same key, different     Reuse a key with a      Rejected, 422 (TBC);    C                       transactions
-                          body                    changed body            nothing published                               
+  TX-11       Same key,    Reuse a key with  409 Conflict (v1.7);        C           transactions
+              different    a changed body    nothing published                       
+              body                                                                   
 
-  TX-12                   Missing key             Omit Idempotency-Key    400                     C                       transactions
+  TX-12       Missing key  Omit              400                         C           transactions
+                           Idempotency-Key                                           
 
-  TX-13                   Empty or malformed key  Key = “” or over the    400                     M                       –
-                                                  length limit                                                            
+  TX-13       Empty or     Key = “” or over  400                         M           –
+              malformed    the length limit                                          
+              key                                                                    
 
-  TX-14                   Repeat within 7 days    Repeat a request after  Answered from the       H                       –
-                                                  some hours (or with a   replay record, not                              
-                                                  clock-shifted test)     processed again                                 
+  TX-14       Repeat       Repeat a request  Answered from the replay    H           –
+              within 7     after some hours  record, not processed again             
+              days         (or with a                                                
+                           clock-shifted                                             
+                           test)                                                     
 
-  TX-15                   Repeat after 7 days     Repeat after the        Behaviour as defined by M                       –
-                                                  retention period        the contract (TBC:                              
-                                                                          processed as new, or                            
-                                                                          rejected)                                       
+  TX-15       Repeat after Repeat after the  Behaviour as defined by the M           –
+              7 days       retention period  contract (TBC: processed as             
+                                             new, or rejected)                       
 
-  TX-16                   Concurrent duplicates   Send the same request   One processed; the      H                       –
-                                                  twice at the same       other gets the same                             
-                                                  moment                  result or 409 (TBC);                            
-                                                                          one Kafka event                                 
+  TX-16       Concurrent   Send the same     One processed; the other    H           –
+              duplicates   request twice at  gets the same result or 409             
+                           the same moment   (TBC); one Kafka event                  
 
-  TX-17                   Repeat after a restart  Send, restart the       Replay record survives; H                       –
-                                                  service, repeat         same answer, no                                 
-                                                                          duplicate                                       
-  -----------------------------------------------------------------------------------------------------------------------------------------------
+  TX-17       Repeat after Send, restart the Replay record survives;     H           –
+              a restart    service, repeat   same answer, no duplicate               
+  -------------------------------------------------------------------------------------------------
 
 2.3 Signature (RFC 9421)
 
-  ID      Scenario                         Steps                                              Expected             Pri   Auto
-  ------- -------------------------------- -------------------------------------------------- -------------------- ----- --------------
-  TX-20   Missing Signature                Omit the header                                    401 or 400 (TBC)     C     transactions
-  TX-21   Missing Signature-Input          Omit the header                                    401 or 400 (TBC)     C     transactions
-  TX-22   Tampered body                    Sign, then change one field in the body            Rejected (401 TBC)   C     –
-  TX-23   Wrong key                        Sign with a key the server doesn’t trust           Rejected             C     –
-  TX-24   Unknown keyid                    keyid not registered                               Rejected             H     –
-  TX-25   Unsupported algorithm            alg not allowed                                    Rejected             H     –
-  TX-26   Digest mismatch                  Content-Digest doesn’t match the body              Rejected             H     –
-  TX-27   Old signature (replay window)    created outside the allowed window                 Rejected             H     –
-  TX-28   Signature for a different path   Sign for /reconciliations, send to /transactions   Rejected             M     –
+  ----------------------------------------------------------------------------------------
+  ID          Scenario          Steps               Expected    Pri         Auto
+  ----------- ----------------- ------------------- ----------- ----------- --------------
+  TX-20       Missing Signature Omit the header     400 (v1.7   C           transactions
+                                                    lists no                @signature
+                                                    401)                    
+
+  TX-21       Missing           Omit the header     400         C           transactions
+              Signature-Input                                               @signature
+
+  TX-22       Tampered body     Sign, then change   Rejected    C           –
+                                one field in the    (401 TBC)               
+                                body                                        
+
+  TX-23       Wrong key         Sign with a key the Rejected    C           –
+                                server doesn’t                              
+                                trust                                       
+
+  TX-24       Unknown keyid     keyid not           Rejected    H           –
+                                registered          (TBC: v1.7              
+                                                    profile                 
+                                                    does not                
+                                                    list keyid)             
+
+  TX-25       Unsupported       alg other than      Rejected    H           –
+              algorithm         ed25519                                     
+
+  TX-26       Digest mismatch   Content-Digest      Rejected    H           –
+                                doesn’t match the                           
+                                body                                        
+
+  TX-27       Old signature     created 600 s in    Rejected    H           transactions
+              (replay window)   the past (window is (400)                   @signature
+                                300 s)                                      
+
+  TX-28       Signature for a   Sign for            Rejected    M           –
+              different path    /reconciliations,                           
+                                send to                                     
+                                /transactions                               
+
+  TX-29       Missing           Omit the header     400         H           transactions
+              Content-Digest    (required on every                          @signature
+                                signed message)                             
+  ----------------------------------------------------------------------------------------
 
 2.4 Validation of the body
 
-Valid body fields: transactionIdentifier, transactionExecutionDateTime, transactionType, transferringEtsCode,
-transferringAccountFullIdentifier, acquiringEtsCode, acquiringAccountFullIdentifier, unitBlocks[] (unitType, unitSerialBlockStart,
-unitSerialBlockEnd, more TBC).
+Valid body fields: transactionIdentifier, transactionExecutionDateTime,
+transactionType, transferringEtsCode, transferringAccountFullIdentifier,
+acquiringEtsCode, acquiringAccountFullIdentifier, unitBlocks[] with six
+mandatory fields: unitType, unitSerialBlockStart, unitSerialBlockEnd,
+total, originalCommitPeriod, applicableCommitPeriod.
 
-  ------------------------------------------------------------------------------------------------------------------------------------------------------------
-  ID                      Scenario                Steps                                Expected                Pri                     Auto
-  ----------------------- ----------------------- ------------------------------------ ----------------------- ----------------------- -----------------------
-  TX-30                   Each mandatory field    One request per field, that field    400 with the field      C                       transactions (3 fields)
-                          missing                 removed                              named                                           
+VAL-04 unit block rules (unit block requirement): start, end and total
+greater than zero; end ≥ start; total = end − start + 1; unitType a
+supported unit type (e.g. EUA); no duplicate or overlapping blocks in a
+message. Commitment period rules are still TODO in the requirement.
+Valid example: EUA, 777555000–777556500, total 1501, commit periods 3
+and 3.
 
-  TX-31                   Unknown transactionType transactionType: "not-a-real-type"   400                     H                       transactions
+  ----------------------------------------------------------------------------------------------------------------------
+  ID          Scenario          Steps                                Expected      Pri         Auto
+  ----------- ----------------- ------------------------------------ ------------- ----------- -------------------------
+  TX-30       Each mandatory    One request per field, that field    400; error    C           transactions
+              field missing     removed                              field names               (transactionIdentifier,
+                                                                     it                        unitBlocks, and all six
+                                                                                               block fields)
 
-  TX-32                   Bad date-time           transactionExecutionDateTime not ISO 400                     H                       –
-                                                  8601, or no time zone                                                                
+  TX-31       Unknown           transactionType: "not-a-real-type"   400           H           transactions
+              transactionType                                                                  
 
-  TX-33                   Bad scheme code         transferringEtsCode /                400                     H                       –
-                                                  acquiringEtsCode not an allowed                                                      
-                                                  scheme code                                                                          
+  TX-32       Bad date-time     transactionExecutionDateTime not ISO 400           H           –
+                                8601, or no time zone                                          
 
-  TX-34                   Bad account identifier  Account identifier not matching the  400                     H                       –
-                          format                  pattern (TBC)                                                                        
+  TX-33       Bad scheme code   transferringEtsCode /                400           H           –
+                                acquiringEtsCode not an allowed                                
+                                scheme code                                                    
 
-  TX-35                   Empty unitBlocks        unitBlocks: []                       400                     H                       –
+  TX-35       Empty unitBlocks  unitBlocks: []                       400           H           transactions
 
-  TX-36                   Block end before start  unitSerialBlockEnd <                 400                     H                       –
-                                                  unitSerialBlockStart                                                                 
+  TX-36       Block end before  unitSerialBlockEnd <                 400           H           transactions
+              start             unitSerialBlockStart                                           
 
-  TX-37                   Negative serial numbers Negative start or end                400                     M                       –
+  TX-37       Values not        Start 0, start negative, total 0     400 (VAL-04)  H           transactions
+              positive                                                                         
 
-  TX-38                   Overlapping blocks      Two blocks whose ranges overlap      400 (VAL-04)            H                       –
+  TX-38       Overlapping       Two blocks overlapping by many       400 (VAL-04)  H           transactions
+              blocks            serials, and by exactly one                                    
 
-  TX-39                   Duplicate blocks        The same block twice                 400 (VAL-04)            H                       –
+  TX-39       Duplicate blocks  The same block twice                 400 (VAL-04)  H           transactions
 
-  TX-40                   Unknown unitType        unitType: "XYZ"                      400                     M                       –
+  TX-40       Unknown unitType  unitType: "XYZ"                      400 (VAL-04)  H           transactions
 
-  TX-41                   Path, header and body   Where identifiers appear twice, make 400 (VAL-02)            H                       –
-                          identifiers disagree    them differ                                                                          
+  TX-41       Path, header and  Where identifiers appear twice, make 400 (VAL-02)  H           –
+              body identifiers  them differ                                                    
+              disagree                                                                         
 
-  TX-42                   Wrong direction for the Scheme code combination not allowed  400 (VAL-02)            H                       –
-                          scheme codes            for this direction                                                                   
+  TX-42       Wrong direction   Scheme code combination not allowed  400 (VAL-02)  H           –
+              for the scheme    for this direction                                             
+              codes                                                                            
 
-  TX-43                   Extra unknown field     Add a field not in the schema        As contract says        M                       –
-                                                                                       (rejected or ignored,                           
-                                                                                       TBC)                                            
+  TX-43       Extra unknown     Add a field not in the schema        As contract   M           –
+              field                                                  says                      
+                                                                     (rejected or              
+                                                                     ignored, TBC)             
 
-  TX-44                   Not JSON / wrong        Malformed JSON, or                   400 / 415               M                       –
-                          content type            Content-Type: text/plain                                                             
+  TX-44       Not JSON / wrong  Malformed JSON, or                   400 / 415     M           –
+              content type      Content-Type: text/plain                                       
 
-  TX-45                   Field length limits     Strings at and over the maximum      At max: 202; over: 400  M                       –
-                                                  length                                                                               
-  ------------------------------------------------------------------------------------------------------------------------------------------------------------
+  TX-45       Field length      Strings at and over the maximum      At max: 202;  M           –
+              limits            length                               over: 400                 
+
+  TX-46       Block total       Range 777555000–777556500 with total 400 (VAL-04)  H           transactions
+              doesn’t match the 1500 and 1502 (correct: 1501)                                  
+              range                                                                            
+
+  TX-47       Block without     Remove total from a block            400           H           transactions
+              total                                                                            
+
+  TX-48       Block of one      start = end, total 1                 202           H           transactions
+              serial number                                                                    
+
+  TX-49       Commitment period originalCommitPeriod /               TODO in the   M           –
+              rules             applicableCommitPeriod against the   requirement               
+                                business rules of both schemes                                 
+  ----------------------------------------------------------------------------------------------------------------------
 
 2.5 Validation boundary (the service must not apply business rules)
 
-  -----------------------------------------------------------------------------------------------------------------------------------------------
-  ID                      Scenario                Steps                   Expected                Pri                     Auto
-  ----------------------- ----------------------- ----------------------- ----------------------- ----------------------- -----------------------
-  TX-50                   Well-formed request for Valid format, unknown   202: the service passes H                       –
-                          an account that doesn’t account                 it on; the business                             
-                          exist                                           decision is made later                          
-                                                                          by the rules service                            
+  -------------------------------------------------------------------------
+  ID          Scenario      Steps       Expected    Pri         Auto
+  ----------- ------------- ----------- ----------- ----------- -----------
+  TX-50       Well-formed   Valid       202: the    H           –
+              request for   format,     service                 
+              an account    unknown     passes it               
+              that doesn’t  account     on; the                 
+              exist                     business                
+                                        decision is             
+                                        made later              
+                                        by the                  
+                                        rules                   
+                                        service                 
 
-  TX-51                   Units the account       Valid format, serial    202: rejection comes    H                       –
-                          doesn’t hold            numbers not held        later via the outcome                           
-                                                                          callback                                        
-  -----------------------------------------------------------------------------------------------------------------------------------------------
+  TX-51       Units the     Valid       202:        H           –
+              account       format,     rejection               
+              doesn’t hold  serial      comes later             
+                            numbers not via the                 
+                            held        outcome                 
+                                        callback                
+  -------------------------------------------------------------------------
 
 3. POST /transactions/{transactionId}/response: transaction outcome callback
 
-  ------------------------------------------------------------------------------------------------------------------------------------------------
-  ID                      Scenario                Steps                   Expected                Pri                     Auto
-  ----------------------- ----------------------- ----------------------- ----------------------- ----------------------- ------------------------
-  TCB-01                  Valid outcome callback  POST outcome for a      200/204 (TBC)           C                       callbacks-and-accounts
-                                                  known transactionId,                                                    (placeholder body)
-                                                  signed, with key                                                        
+  --------------------------------------------------------------------------------------------------------------
+  ID          Scenario        Steps                         Expected                     Pri         Auto
+  ----------- --------------- ----------------------------- ---------------------------- ----------- -----------
+  TCB-01      Valid outcome   POST outcome for a known      202 “outcome stored”, body   C           –
+              callback        transactionId, signed, with   TransactionOutcomeResponse               
+                              key                                                                    
 
-  TCB-02                  Each outcome type       Accepted, rejected and  Accepted; outcome       H                       –
-                                                  other outcomes (TBC)    published to Kafka                              
+  TCB-02      Each outcome    Accepted, rejected and other  Accepted; outcome published  H           –
+              type            outcomes (TBC)                to Kafka                                 
 
-  TCB-03                  Unknown transactionId   Callback for an id      404 (TBC)               H                       –
-                                                  never sent                                                              
+  TCB-03      Unknown         Callback for an id never sent 404                          H           –
+              transactionId                                                                          
 
-  TCB-04                  transactionId in path ≠ Path and body ids       400                     H                       –
-                          body                    differ                                                                  
+  TCB-04      transactionId   Path and body ids differ      400                          H           –
+              in path ≠ body                                                                         
 
-  TCB-05                  Repeated callback, same Send twice with the     Same answer; one Kafka  C                       –
-                          key                     same key                event                                           
+  TCB-05      Repeated        Send twice with the same key  Same answer with             C           –
+              callback, same                                Idempotency-Replay: true;                
+              key                                           different body → 409; one                
+                                                            Kafka event                              
 
-  TCB-06                  Callback missing        Omit each header        400 / 401               C                       –
-                          signature or key                                                                                
+  TCB-06      Callback        Omit each header              400                          C           –
+              missing                                                                                
+              signature or                                                                           
+              key                                                                                    
 
-  TCB-07                  Callback before the     Callback arrives before As contract says (TBC)  M                       –
-                          transaction             the transaction is                                                      
-                                                  recorded                                                                
-  ------------------------------------------------------------------------------------------------------------------------------------------------
+  TCB-07      Callback before Callback arrives before the   As contract says (TBC)       M           –
+              the transaction transaction is recorded                                                
+
+  TCB-08      REJECTED        transactionStatus: REJECTED   400 (v1.7 requires at least  H           –
+              without reasons and no reasonsForRejection    one)                                     
+  --------------------------------------------------------------------------------------------------------------
 
 4. POST /reconciliations: start a reconciliation
 
-  ID       Scenario                      Steps                                 Expected                      Pri   Auto
-  -------- ----------------------------- ------------------------------------- ----------------------------- ----- -------------------------------------------
-  REC-01   Valid reconciliation          POST a valid body, signed, with key   202 (TBC)                     C     callbacks-and-accounts (placeholder body)
-  REC-02   Period dates in wrong order   End before start                      400 (VAL-05)                  H     –
-  REC-03   Incomplete totals             Totals entries missing                400 (VAL-05)                  H     –
-  REC-04   Duplicate totals              The same total twice                  400 (VAL-05)                  H     –
-  REC-05   Totals that don’t add up      Internal arithmetic wrong             400 (VAL-05)                  H     –
-  REC-06   Repeat with same key          Send twice                            Same answer, processed once   C     –
-  REC-07   Missing signature or key      Omit each header                      400 / 401                     C     –
+  ----------------------------------------------------------------------------------
+  ID          Scenario         Steps        Expected         Pri         Auto
+  ----------- ---------------- ------------ ---------------- ----------- -----------
+  REC-01      Valid            POST a valid 202 (TBC;        C           –
+              reconciliation   body,        reconciliation               
+                               signed, with changes in v1.7              
+                               key          not agreed yet)              
+
+  REC-02      Period dates in  End before   400 (VAL-05)     H           –
+              wrong order      start                                     
+
+  REC-03      Incomplete       Totals       400 (VAL-05)     H           –
+              totals           entries                                   
+                               missing                                   
+
+  REC-04      Duplicate totals The same     400 (VAL-05)     H           –
+                               total twice                               
+
+  REC-05      Totals that      Internal     400 (VAL-05)     H           –
+              don’t add up     arithmetic                                
+                               wrong                                     
+
+  REC-06      Repeat with same Send twice   Same answer,     C           –
+              key                           processed once               
+
+  REC-07      Missing          Omit each    400 / 401        C           –
+              signature or key header                                    
+  ----------------------------------------------------------------------------------
 
 5. POST /reconciliation/{reconciliationId}/response: reconciliation outcome callback
 
-Note: the path is singular (reconciliation) while the start endpoint is plural (reconciliations). Worth confirming this is intended in the
+Note: the path is singular (reconciliation) while the start endpoint is
+plural (reconciliations). Worth confirming this is intended in the
 contract.
 
-  ------------------------------------------------------------------------------------------------------------------------------------------------
-  ID                      Scenario                Steps                   Expected                Pri                     Auto
-  ----------------------- ----------------------- ----------------------- ----------------------- ----------------------- ------------------------
-  RCB-01                  Valid outcome callback  POST outcome for a      200/204 (TBC)           C                       callbacks-and-accounts
-                                                  known reconciliationId                                                  (placeholder body)
+  -------------------------------------------------------------------------------------
+  ID          Scenario           Steps              Expected    Pri         Auto
+  ----------- ------------------ ------------------ ----------- ----------- -----------
+  RCB-01      Valid outcome      POST outcome for a 200/204     C           –
+              callback           known              (TBC)                   
+                                 reconciliationId                           
 
-  RCB-02                  Unknown                 Id never started        404 (TBC)               H                       –
-                          reconciliationId                                                                                
+  RCB-02      Unknown            Id never started   404 (TBC)   H           –
+              reconciliationId                                              
 
-  RCB-03                  Path id ≠ body id       Ids differ              400                     H                       –
+  RCB-03      Path id ≠ body id  Ids differ         400         H           –
 
-  RCB-04                  Repeat with same key    Send twice              Same answer, one Kafka  C                       –
-                                                                          event                                           
+  RCB-04      Repeat with same   Send twice         Same        C           –
+              key                                   answer, one             
+                                                    Kafka event             
 
-  RCB-05                  Missing signature or    Omit each header        400 / 401               C                       –
-                          key                                                                                             
-  ------------------------------------------------------------------------------------------------------------------------------------------------
+  RCB-05      Missing signature  Omit each header   400 / 401   C           –
+              or key                                                        
+  -------------------------------------------------------------------------------------
 
 6. GET /acquiring-accounts/{full-identifier}: validate account identifier
 
-  ID       Scenario                         Steps                                             Expected                                            Pri   Auto
-  -------- -------------------------------- ------------------------------------------------- --------------------------------------------------- ----- ------------------------
-  ACC-01   Known valid account              GET with a known identifier                       200 with account validation result                  C     callbacks-and-accounts
-  ACC-02   Unknown account                  GET with an identifier that doesn’t exist         404 (TBC)                                           H     callbacks-and-accounts
-  ACC-03   Malformed identifier             Identifier not matching the pattern               400                                                 H     –
-  ACC-04   Special characters               Identifier with /, spaces or encoded characters   400, or handled safely; never a 500                 M     –
-  ACC-05   Signature on GET (if required)   GET signed / unsigned                             As contract says (TBC: GET signs an empty string)   M     –
+  --------------------------------------------------------------------------
+  ID          Scenario     Steps        Expected     Pri         Auto
+  ----------- ------------ ------------ ------------ ----------- -----------
+  ACC-01      Known valid  GET with a   200 with     C           accounts
+              account      known        account                  
+                           identifier   validation               
+                                        result                   
+
+  ACC-02      Unknown      GET with an  404 (TBC)    H           accounts
+              account      identifier                            
+                           that doesn’t                          
+                           exist                                 
+
+  ACC-04      Special      Identifier   400, or      M           –
+              characters   with /,      handled                  
+                           spaces or    safely;                  
+                           encoded      never a 500              
+                           characters                            
+
+  ACC-05      Signature on GET signed / As contract  M           –
+              GET (if      unsigned     says (TBC:               
+              required)                 GET signs an             
+                                        empty                    
+                                        string)                  
+  --------------------------------------------------------------------------
 
 7. Cross-cutting
 
-  -----------------------------------------------------------------------------------------------------------------------------------------------
-  ID                      Scenario                Steps                   Expected                Pri                     Auto
-  ----------------------- ----------------------- ----------------------- ----------------------- ----------------------- -----------------------
-  X-01                    Error responses follow  Trigger 400, 401, 404,  Every error body        H                       –
-                          the contract’s error    422                     matches the error                               
-                          model                                           schema                                          
+  -----------------------------------------------------------------------------------------
+  ID          Scenario        Steps            Expected            Pri         Auto
+  ----------- --------------- ---------------- ------------------- ----------- ------------
+  X-01        Error responses Trigger 400,     Every error body    H           –
+              follow the      404, 409         matches the error               
+              contract’s                       schema                          
+              error model                      (ErrorCodeDetails               
+                                               with field,                     
+                                               timestamp)                      
 
-  X-02                    Correlation             Send a request with a   Same id in the          C                       –
-                                                  correlation id          response, Kafka event,                          
-                                                                          audit record and logs                           
-                                                                          (FR-05)                                         
+  X-02        Correlation     Send a request   Same id in the      C           –
+                              with a           response, Kafka                 
+                              correlation id   event, audit record             
+                                               and logs (FR-05)                
 
-  X-03                    Audit record            Any accepted or         An audit record is      C                       –
-                                                  rejected request        written, including for                          
-                                                                          rejections (VAL-09)                             
+  X-03        Audit record    Any accepted or  An audit record is  C           –
+                              rejected request written, including              
+                                               for rejections                  
+                                               (VAL-09)                        
 
-  X-04                    No secrets in logs      Run the suite, check    No keys, signatures or  H                       –
-                                                  logs                    full payloads with                              
-                                                                          personal data in logs                           
+  X-04        No secrets in   Run the suite,   No keys, signatures H           –
+              logs            check logs       or full payloads                
+                                               with personal data              
+                                               in logs                         
 
-  X-05                    Unknown path or method  GET /transactions, POST 404 / 405, contract     M                       –
-                                                  /unknown                error body                                      
+  X-05        Unknown path or GET              404 / 405, contract M           –
+              method          /transactions,   error body                      
+                              POST /unknown                                    
 
-  X-06                    Large payload           Body over the size      413 or 400; service     M                       –
-                                                  limit                   stays healthy                                   
+  X-06        Large payload   Body over the    413 or 400; service M           –
+                              size limit       stays healthy                   
 
-  X-07                    Response time           Single requests under   Within the agreed       M                       –
-                                                  normal load             target (TBC, NFR-03)                            
+  X-07        Response time   Single requests  Within the agreed   M           –
+                              under normal     target (TBC,                    
+                              load             NFR-03)                         
 
-  X-08                    mTLS (non-local         Call without a client   Connection refused      C                       – (not on localhost)
-                          environments)           certificate                                                             
-  -----------------------------------------------------------------------------------------------------------------------------------------------
+  X-08        mTLS (non-local Call without a   Connection refused  C           – (not on
+              environments)   client                                           localhost)
+                              certificate                                      
+  -----------------------------------------------------------------------------------------
 
---------------------------------------------------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------
 
 Summary
 
-  Area                      Scenarios   Automated now
-  ------------------------- ----------- ----------------------
-  API definition            4           2
-  POST /transactions        41          9
-  Transaction callback      7           1 (placeholder body)
-  POST /reconciliations     7           1 (placeholder body)
-  Reconciliation callback   5           1 (placeholder body)
-  GET /acquiring-accounts   5           2
-  Cross-cutting             8           0
-  Total                     77          16
+  Area                      Scenarios   In default run   @signature (off by default)
+  ------------------------- ----------- ---------------- -----------------------------
+  API definition            4           2                –
+  POST /transactions        45          16               5
+  Transaction callback      8           0                –
+  POST /reconciliations     7           0                –
+  Reconciliation callback   5           0                –
+  GET /acquiring-accounts   4           2                –
+  Cross-cutting             8           0                –
+  Total                     81          20               5
 
-Needed to automate the rest: request body schemas for the callbacks and reconciliation (Swagger “Schema” tab), allowed values for scheme
-codes, unit types and transaction types, the account identifier pattern, the expected error codes (TBC items), and the server’s public key
-for verifying response signatures.
+Removed in v0.2: TX-34 and ACC-03 (account identifier format), as v1.7
+declares no format for AccountFullIdentifier yet. Added: TX-29, TX-46,
+TX-47, TX-48, TX-49, TCB-08. VAL-04 unit block rules added.
+
+Needed to automate the rest: the commitment period rules (TODO in
+VAL-04), the full list of permitted unit types, the
+TransactionOutcomeRequest and reconciliation schemas, allowed values for
+scheme codes, unit types and transaction types, the account identifier
+format once agreed, and, once dev checks signatures, the key the service
+trusts and its public key for verifying response signatures.

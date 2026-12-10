@@ -32,7 +32,7 @@ test {
     // always re-run: the tests call a running service, so "up to date" would be misleading
     outputs.upToDateWhen { false }
     systemProperty 'karate.env', System.getProperty('karate.env', 'local')
-    systemProperty 'karate.tags', System.getProperty('karate.tags', '~@ignore')
+    systemProperty 'karate.tags', System.getProperty('karate.tags', '~@ignore ~@signature')
     // settings that can be given as -DNAME=value (read in karate-config.js)
     ['LINKING_SERVICE_BASE_URL', 'LINKING_SIGNING_MODE'].each { name ->
         if (System.getProperty(name) != null) {

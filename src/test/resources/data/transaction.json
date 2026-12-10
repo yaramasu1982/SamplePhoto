@@ -7,6 +7,13 @@
   "acquiringEtsCode": "UK",
   "acquiringAccountFullIdentifier": "TBD-acquiring-account",
   "unitBlocks": [
-    { "unitType": "EUA", "unitSerialBlockStart": 1000, "unitSerialBlockEnd": 1099 }
+    {
+      "unitType": "EUA",
+      "unitSerialBlockStart": 777555000,
+      "unitSerialBlockEnd": 777556500,
+      "total": 1501,
+      "originalCommitPeriod": 3,
+      "applicableCommitPeriod": 3
+    }
   ]
 }
