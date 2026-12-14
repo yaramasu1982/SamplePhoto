@@ -1,0 +1,10 @@
+<section id="report">
+<p class="eyebrow">Reading the report</p>
+<h2>Every line is one sample form and its answer</h2>
+<div class="row">
+<div class="card good rise"><p class="tag good">Green</p><h3>Behaved as agreed</h3><p class="body">The service gave exactly the answer the contract asks for.</p><p class="ex">Example: a form with no total is refused, and the reply names the missing detail.</p></div>
+<div class="card wait rise d1"><p class="tag wait">Red · not built yet</p><h3>Counter not open yet</h3><p class="body">The service says “not implemented”. That part is still being built.</p><p class="ex">Turns green by itself once it is built. Nothing to change in the checks.</p></div>
+<div class="card bad rise d2"><p class="tag bad">Red · other reason</p><h3>Needs a closer look</h3><p class="body">The answer differs from the contract. We investigate and follow up.</p><p class="ex">Expected today: none. Confirm in the rehearsal run.</p></div>
+</div>
+<aside>In the report: first the summary table, one line per area: the contract check, transfers, replies, accounts. Click the transfers line. Open one green check, for example “a badly composed unit block is rejected, missing total”: “We left out the total on purpose. The service refused it and told us which detail was missing.” Then open one red check with 501, for example “a valid transaction is accepted”: “Here we sent a correct form. The service answered ‘not implemented yet’. This is the part the developers are building now; their own internal tests expect exactly this answer at this stage. As soon as it is built, this check turns green without us changing anything.”</aside>
+</section>
