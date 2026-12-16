@@ -89,7 +89,8 @@ On a pipeline, run `apiTest` as its own stage, after the service is deployed.
 In IntelliJ, the green run arrow on `KarateRunner` still works: it names the runner
 (`test --tests karate.KarateRunner`), and a run that names it runs the API tests.
 
-Report: `build/karate-reports/karate-summary.html`.
+Report: `build/karate-reports/karate-summary.html`. The console prints its link at the end of each run
+(`Karate report: file:///...`); Gradle's own test report is `build/reports/tests/apiTest/index.html`.
 
 ## Error checks
 

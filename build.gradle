@@ -55,6 +55,14 @@ def configureKarate = { Test task ->
     task.testLogging {
         events 'passed', 'skipped', 'failed'
     }
+    // Print the report link at the end of the run, pass or fail
+    // (Karate prints its own link inside the test JVM, which Gradle does not show).
+    def report = project.file('build/karate-reports/karate-summary.html')
+    task.afterSuite { descriptor, result ->
+        if (descriptor.parent == null && report.exists()) {
+            println "\nKarate report: ${report.toURI().toString().replaceFirst('^file:/+', 'file:///')}\n"
+        }
+    }
 }
 
 // `./gradlew build` / `./gradlew test`: no running service needed.
