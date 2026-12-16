@@ -41,7 +41,7 @@ def configureKarate = { Test task ->
     // calls a live service, so never up to date
     task.outputs.upToDateWhen { false }
     task.systemProperty 'karate.env', System.getProperty('karate.env', 'local')
-    task.systemProperty 'karate.tags', System.getProperty('karate.tags', '~@ignore ~@signature')
+    task.systemProperty 'karate.tags', System.getProperty('karate.tags', '~@ignore ~@signature ~@reconciliation')
     karateSettings.each { name ->
         if (System.getProperty(name) != null) {
             task.systemProperty name, System.getProperty(name)

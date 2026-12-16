@@ -144,13 +144,13 @@ total 1501, commit periods 3 and 3.
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| REC-01 | Valid reconciliation | POST a valid body, signed, with key | 202 (TBC; reconciliation changes in v1.7 not agreed yet) | C | – |
-| REC-02 | Period dates in wrong order | End before start | 400 (VAL-05) | H | – |
-| REC-03 | Incomplete totals | Totals entries missing | 400 (VAL-05) | H | – |
-| REC-04 | Duplicate totals | The same total twice | 400 (VAL-05) | H | – |
-| REC-05 | Totals that don't add up | Internal arithmetic wrong | 400 (VAL-05) | H | – |
-| REC-06 | Repeat with same key | Send twice | Same answer, processed once | C | – |
-| REC-07 | Missing signature or key | Omit each header | 400 / 401 | C | – |
+| REC-01 | Valid reconciliation | POST a valid body, signed, with key | 202 (TBC; reconciliation changes in v1.7 not agreed yet) | C | reconciliations `@reconciliation` |
+| REC-02 | Period dates in wrong order | End before start | 400 (VAL-05) | H | reconciliations `@reconciliation` |
+| REC-03 | Incomplete totals | Totals missing or empty, or an entry without `unitType`, `accountFullIdentifier` or `closingBalance` | 400 (VAL-05) | H | reconciliations `@reconciliation` |
+| REC-04 | Duplicate totals | The same total twice | 400 (VAL-05) | H | reconciliations `@reconciliation` |
+| REC-05 | Totals that don't add up | `closingBalance` ≠ `openingBalance` + `credited` − `debited` | 400 (VAL-05) | H | reconciliations `@reconciliation` |
+| REC-06 | Repeat with same key | Send twice | Same answer, processed once | C | reconciliations `@reconciliation` |
+| REC-07 | Missing signature or key | Omit each header | 400 / 401 | C | reconciliations `@reconciliation` (key), `@signature` (signature headers) |
 
 ## 5. POST /reconciliation/{reconciliationId}/response: reconciliation outcome callback
 
@@ -159,11 +159,11 @@ Worth confirming this is intended in the contract.
 
 | ID | Scenario | Steps | Expected | Pri | Auto |
 |---|---|---|---|---|---|
-| RCB-01 | Valid outcome callback | POST outcome for a known `reconciliationId` | 200/204 (TBC) | C | – |
-| RCB-02 | Unknown reconciliationId | Id never started | 404 (TBC) | H | – |
-| RCB-03 | Path id ≠ body id | Ids differ | 400 | H | – |
-| RCB-04 | Repeat with same key | Send twice | Same answer, one Kafka event | C | – |
-| RCB-05 | Missing signature or key | Omit each header | 400 / 401 | C | – |
+| RCB-01 | Valid outcome callback | POST outcome for a known `reconciliationId` | 200/204 (TBC) | C | reconciliation-callbacks `@reconciliation` |
+| RCB-02 | Unknown reconciliationId | Id never started | 404 (TBC) | H | reconciliation-callbacks `@reconciliation` |
+| RCB-03 | Path id ≠ body id | Ids differ | 400 | H | reconciliation-callbacks `@reconciliation` |
+| RCB-04 | Repeat with same key | Send twice | Same answer, one Kafka event | C | reconciliation-callbacks `@reconciliation` |
+| RCB-05 | Missing signature or key | Omit each header | 400 / 401 | C | reconciliation-callbacks `@reconciliation` (key) |
 
 ## 6. GET /acquiring-accounts/{full-identifier}: validate account identifier
 
@@ -191,21 +191,25 @@ Worth confirming this is intended in the contract.
 
 ## Summary
 
-| Area | Scenarios | In default run | `@signature` (off by default) |
-|---|---|---|---|
-| API definition | 4 | 2 | – |
-| POST /transactions | 46 | 18 | 5 |
-| Transaction callback | 12 | 7 | – |
-| POST /reconciliations | 7 | 0 | – |
-| Reconciliation callback | 5 | 0 | – |
-| GET /acquiring-accounts | 4 | 2 | – |
-| Cross-cutting | 8 | 0 | – |
-| **Total** | **86** | **29** | **5** |
+| Area | Scenarios | In default run | `@signature` (off by default) | `@reconciliation` (off by default) |
+|---|---|---|---|---|
+| API definition | 4 | 2 | – | – |
+| POST /transactions | 46 | 18 | 5 | – |
+| Transaction callback | 12 | 7 | – | – |
+| POST /reconciliations | 7 | 0 | 1 | 7 |
+| Reconciliation callback | 5 | 0 | – | 5 |
+| GET /acquiring-accounts | 4 | 2 | – | – |
+| Cross-cutting | 8 | 0 | – | – |
+| **Total** | **86** | **29** | **6** | **12** |
 
 Removed in v0.2: TX-34 and ACC-03 (account identifier format), as v1.7 declares no format for
 `AccountFullIdentifier` yet. Added: TX-29, TX-46, TX-47, TX-48, TX-49, TCB-08. VAL-04 unit block rules added.
 Added from the service's own unit tests: TX-52, TCB-09 to TCB-12; error body `{code, errors[{field, code}]}`;
 Idempotency-Key at most 36 characters; valid callbacks get 501 on dev until the handler is built.
+
+Added in v0.3: reconciliation scenarios REC-01 to REC-07 and RCB-01 to RCB-05, tagged `@reconciliation` and off by
+default; their bodies (`data/reconciliation.json`, `data/reconciliation-outcome.json`) are placeholders until the
+v1.7 reconciliation schema is agreed.
 
 **Needed to automate the rest:** the commitment period rules (TODO in VAL-04), the full list of permitted unit types, the
 `TransactionOutcomeRequest` and reconciliation schemas, allowed values for scheme codes, unit types and transaction

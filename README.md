@@ -20,11 +20,14 @@ src/test/java/karate/
 src/test/resources/
   karate-config.js                         loads config/<env>.json; a few -D overrides
   config/local.json                        base URL, signing settings, test account ids
+  data/reconciliation*.json                reconciliation and outcome bodies (placeholders until the schema is agreed)
   data/transaction.json                    a valid partner-initiated transaction (unit block = VAL-04 example)
   features/api/api-docs.feature            API definition lists the expected operations
   features/api/transactions.feature        POST /transactions: accepted, idempotency, schema, unit blocks, signatures
   features/api/callbacks.feature           POST /transactions/{id}/response: outcome stored, outcome validation
   features/api/accounts.feature            GET /acquiring-accounts/{id}: known and unknown
+  features/api/reconciliations.feature     POST /reconciliations: accepted, VAL-05 checks, idempotency  (@reconciliation)
+  features/api/reconciliation-callbacks.feature  POST /reconciliation/{id}/response: stored, unknown id, id mismatch (@reconciliation)
 ```
 
 ## How it works
@@ -56,6 +59,7 @@ the block cells use `list(...)`.
 | `@api` | all API features | yes |
 | `@idempotency` | replay (`Idempotency-Replay: true`) and key reuse (409) | yes |
 | `@signature` | missing signature headers, response signature and digest, 300 s replay window | **no**: the dev service does not check signatures yet |
+| `@reconciliation` | reconciliations and their outcome callbacks | **no**: the v1.7 reconciliation schema is not agreed yet, so the bodies are placeholders |
 
 ## Run
 
@@ -70,6 +74,7 @@ The API tests run only in their own task, `apiTest`:
 | Build, no service needed (pipeline) | `./gradlew clean build` |
 | API tests (everything except `@signature`) | `./gradlew apiTest` |
 | Signature tests only | `./gradlew apiTest -Dkarate.tags=@signature` |
+| Reconciliation tests | `./gradlew apiTest "-Dkarate.tags=@reconciliation ~@signature"` |
 | Everything | `./gradlew apiTest -Dkarate.tags=~@ignore` |
 | Another URL | `./gradlew apiTest -DLINKING_SERVICE_BASE_URL=http://host:port` |
 | Service not checking signatures | `./gradlew apiTest -DLINKING_SIGNING_MODE=none` |
@@ -120,7 +125,8 @@ lookups fail with 501 until then; the 400 rejection tests can pass now.
 
 1. **Kafka:** after a 202, check one event on the linking topic (needs topic names and envelope format).
 2. **Callbacks:** unknown id (404), path id different from body id, repeated callbacks.
-   Reconciliations once the v1.7 changes are agreed.
+   Reconciliations: written (`@reconciliation`); once the v1.7 schema is agreed, update `data/reconciliation*.json`
+   and the expected statuses, then add them to the default run.
 3. **More validation cases** from `docs/API-TEST-SCENARIOS.md`.
 4. **Other environments** (`config/dev.json`), when AWS is available.
 

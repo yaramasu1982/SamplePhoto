@@ -1,0 +1,23 @@
+{
+  "reconciliationIdentifier": "EU000000",
+  "periodStart": "2026-12-01T00:00:00Z",
+  "periodEnd": "2026-12-07T23:59:59Z",
+  "totals": [
+    {
+      "accountFullIdentifier": "UK-100-1",
+      "unitType": "EUA",
+      "openingBalance": 10000,
+      "credited": 1501,
+      "debited": 501,
+      "closingBalance": 11000
+    },
+    {
+      "accountFullIdentifier": "UK-100-2",
+      "unitType": "EUA",
+      "openingBalance": 5000,
+      "credited": 0,
+      "debited": 0,
+      "closingBalance": 5000
+    }
+  ]
+}
