@@ -20,6 +20,7 @@ src/test/java/karate/
 src/test/resources/
   karate-config.js                         loads config/<env>.json; a few -D overrides
   config/local.json                        base URL, signing settings, test account ids
+  config/docker.json                       the same, for the developers' Docker container
   data/transaction.json                    a valid partner-initiated transaction (unit block = VAL-04 example)
   features/api/api-docs.feature            API definition lists the expected operations
   features/api/transactions.feature        POST /transactions: accepted, idempotency, schema, unit blocks, signatures
@@ -75,6 +76,20 @@ The API tests run only in their own task, `apiTest`:
 | Service not checking signatures | `./gradlew apiTest -DLINKING_SIGNING_MODE=none` |
 | Error checks as failures, not warnings | `./gradlew apiTest -DstrictErrorChecks=true` |
 | Signing key the service trusts | set the environment variable `LINKING_SIGNING_KEY_PATH` (Ed25519 private key, PKCS#8 PEM) |
+
+### Against the Docker container
+
+The developers' Docker container runs the deployed linking service. To test it, start the container,
+then run:
+
+```
+./gradlew apiTest -Dkarate.env=docker
+```
+
+This uses `src/test/resources/config/docker.json`, whose `baseUrl` is `http://localhost:8080` (the container
+started with `-p 8080:8080`). If the container is published on another port or host, change `baseUrl` there,
+or give it for one run: `./gradlew apiTest -Dkarate.env=docker -DLINKING_SERVICE_BASE_URL=http://host:port`
+(on a pipeline, the environment variable `LINKING_SERVICE_BASE_URL` works too).
 
 If nothing answers at the base URL, `apiTest` stops at once with
 `The linking service is not reachable at http://localhost:8080 ...` instead of failing every scenario.
