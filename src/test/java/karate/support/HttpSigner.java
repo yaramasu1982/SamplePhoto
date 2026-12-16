@@ -17,20 +17,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Signs requests to the linking API (HTTP Message Signatures, RFC 9421).
- *
- * <p>sign() returns the exact body text and the headers to send:
- * Content-Type, Content-Digest (SHA-256 of the body), Signature-Input and Signature.
- * The signature covers the method, the path and the digest, so any change to the body breaks it.
- *
- * <p>Signature profile (contract v1.7): components "@method" "@path" "content-digest",
- * parameters created (Unix seconds) and alg="ed25519"; the service allows a 300-second window.
- *
- * <p>Config ("signing" in config/local.json): mode ("rfc9421" or "none"), keyId (optional: keyid is
- * only added when set, as v1.7 does not list it), privateKeyPath (Ed25519 private key, PKCS#8 PEM).
- * Without a key file, a new key is made for each run.
- */
+/** RFC 9421 request signing (Ed25519). Without privateKeyPath a new key is made per run. */
 public class HttpSigner {
 
     private final String mode;
@@ -50,12 +37,11 @@ public class HttpSigner {
         }
     }
 
-    /** payload: a map from a feature file, a JSON string, or null for no body (GET). */
     public Map<String, Object> sign(String method, String path, Object payload) {
         return signAt(method, path, payload, System.currentTimeMillis() / 1000);
     }
 
-    /** As sign(), with a chosen "created" time (Unix seconds), to test the replay window. */
+    /** created in Unix seconds, to test the replay window */
     public Map<String, Object> signAt(String method, String path, Object payload, long created) {
         String body = payload == null ? null : payload instanceof String s ? s : JsonUtils.toJson(payload);
         Map<String, String> headers = new LinkedHashMap<>();
@@ -70,7 +56,7 @@ public class HttpSigner {
             String components = body == null ? "(\"@method\" \"@path\")" : "(\"@method\" \"@path\" \"content-digest\")";
             String params = components + ";created=" + created
                     + (keyId == null ? "" : ";keyid=\"" + keyId + "\"") + ";alg=\"ed25519\"";
-            // the text that gets signed, one line per covered component (RFC 9421 "signature base")
+            // RFC 9421 signature base
             String base = "\"@method\": " + method.toUpperCase() + "\n"
                     + "\"@path\": " + path + "\n"
                     + (body == null ? "" : "\"content-digest\": " + headers.get("Content-Digest") + "\n")
@@ -84,7 +70,7 @@ public class HttpSigner {
         return result;
     }
 
-    /** RFC 9530 Content-Digest: sha-256=:base64(SHA-256(body)): */
+    /** RFC 9530 */
     public static String contentDigest(String body) {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256").digest(body.getBytes(StandardCharsets.UTF_8));

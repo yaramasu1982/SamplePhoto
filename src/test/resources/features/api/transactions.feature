@@ -10,7 +10,6 @@ Feature: POST /transactions - process a new transaction (contract v1.7)
     * def HttpSigner = Java.type('karate.support.HttpSigner')
     * def signer = new HttpSigner(signing)
     * def uuid = function(){ return java.util.UUID.randomUUID() + '' }
-    # a valid partner-initiated transaction (as in the service's unit tests) with a new identifier
     * def tx = read('classpath:data/transaction.json')
     * set tx.transactionIdentifier = 'EU' + (100000 + Math.floor(Math.random() * 900000))
 
@@ -36,7 +35,7 @@ Feature: POST /transactions - process a new transaction (contract v1.7)
     Then status 202
     * def firstResponse = response
 
-    # same key, same body: the original response, marked as a replay
+    # same key and body: replayed response
     Given path 'transactions'
     And headers signed.headers
     And header Idempotency-Key = key
@@ -104,14 +103,10 @@ Feature: POST /transactions - process a new transaction (contract v1.7)
       | missing unitBlocks      | { unitBlocks: null }                   | unitBlocks            |
       | missing transactionId   | { transactionIdentifier: null }        | transactionIdentifier |
 
-  # VAL-04: unit block composition. Each block needs unitType, unitSerialBlockStart, unitSerialBlockEnd, total,
-  # originalCommitPeriod and applicableCommitPeriod. start, end and total > 0; end >= start;
-  # total = end - start + 1; unitType a supported unit type (e.g. EUA); no duplicate or overlapping blocks.
-  # Commitment periods must be positive (the service's own tests reject applicableCommitPeriod -1);
-  # their other rules are still TODO in the requirement.
+  # VAL-04 unit block composition
   Scenario Outline: a badly composed unit block is rejected (VAL-04) - <case>
     * def block = tx.unitBlocks[0]
-    # cells start with list(...) so Karate evaluates them; a cell starting with [ is read as JSON text
+    # list(...): a cell starting with [ is read as text
     * def list = function(){ return Array.prototype.slice.call(arguments) }
     * def without = function(o, field){ return karate.filterKeys(o, karate.filter(karate.keysOf(o), function(k){ return k != field })) }
     * set tx.unitBlocks = <blocks>
@@ -122,8 +117,6 @@ Feature: POST /transactions - process a new transaction (contract v1.7)
     And request signed.body
     When method post
     Then status 400
-    # errorField: the field named in errors[]; errorText: the text documented in the requirement.
-    # Logged as a warning if missing; -DstrictErrorChecks=true makes it a failure.
     * checkError(response, '<errorField>', '<errorText>')
 
     Examples:
@@ -150,7 +143,7 @@ Feature: POST /transactions - process a new transaction (contract v1.7)
 
   Scenario Outline: a well-composed unit block is accepted (VAL-04) - <case>
     * def block = tx.unitBlocks[0]
-    # cells start with list(...) so Karate evaluates them; a cell starting with [ is read as JSON text
+    # list(...): a cell starting with [ is read as text
     * def list = function(){ return Array.prototype.slice.call(arguments) }
     * set tx.unitBlocks = <blocks>
     * def signed = signer.sign('POST', '/transactions', tx)
