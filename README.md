@@ -13,7 +13,7 @@ Documents: [docs/API-TEST-SCENARIOS.md](docs/API-TEST-SCENARIOS.md) (scenario li
 ## Layout
 
 ```
-build.gradle                               Karate dependency, test task
+build.gradle                               Karate dependency, test and apiTest tasks
 src/test/java/karate/
   KarateRunner.java                        runs the features, writes the report
   support/HttpSigner.java                  signs requests (Content-Digest + Signature headers)
@@ -59,17 +59,29 @@ the block cells use `list(...)`.
 
 ## Run
 
-Needs Java 21 and the linking service running on `http://localhost:8080`.
+Needs Java 21. The API tests also need the linking service running on `http://localhost:8080`.
+
+**`./gradlew clean build` does not need the service.** It compiles the tests and runs any tests that
+need no service (none yet), so it passes on a pipeline whether the service is up or not.
+The API tests run only in their own task, `apiTest`:
 
 | What | Command |
 |---|---|
-| Default (everything except `@signature`) | `./gradlew test` |
-| Signature tests only | `./gradlew test -Dkarate.tags=@signature` |
-| Everything | `./gradlew test -Dkarate.tags=~@ignore` |
-| Another URL | `./gradlew test -DLINKING_SERVICE_BASE_URL=http://host:port` |
-| Service not checking signatures | `./gradlew test -DLINKING_SIGNING_MODE=none` |
-| Error checks as failures, not warnings | `./gradlew test -DstrictErrorChecks=true` |
+| Build, no service needed (pipeline) | `./gradlew clean build` |
+| API tests (everything except `@signature`) | `./gradlew apiTest` |
+| Signature tests only | `./gradlew apiTest -Dkarate.tags=@signature` |
+| Everything | `./gradlew apiTest -Dkarate.tags=~@ignore` |
+| Another URL | `./gradlew apiTest -DLINKING_SERVICE_BASE_URL=http://host:port` |
+| Service not checking signatures | `./gradlew apiTest -DLINKING_SIGNING_MODE=none` |
+| Error checks as failures, not warnings | `./gradlew apiTest -DstrictErrorChecks=true` |
 | Signing key the service trusts | set the environment variable `LINKING_SIGNING_KEY_PATH` (Ed25519 private key, PKCS#8 PEM) |
+
+If nothing answers at the base URL, `apiTest` stops at once with
+`The linking service is not reachable at http://localhost:8080 ...` instead of failing every scenario.
+On a pipeline, run `apiTest` as its own stage, after the service is deployed.
+
+In IntelliJ, the green run arrow on `KarateRunner` still works: it names the runner
+(`test --tests karate.KarateRunner`), and a run that names it runs the API tests.
 
 Report: `build/karate-reports/karate-summary.html`.
 

@@ -228,7 +228,7 @@ Karate report or logs (with secrets removed).
 
 ### 12. Automation and CI
 
-- Every change: unit, component and contract tests, plus the framework checks (`./gradlew test`).
+- Every change: unit, component and contract tests, plus the framework checks (`./gradlew apiTest`, against the deployed service).
 - After each deploy to dev: `@infra` and `@service` features against dev.
 - Nightly or before release: full regression on test, including resilience scenarios.
 - Reports: Karate HTML report published as a CI artefact; failures shown in the pipeline.

@@ -27,19 +27,72 @@ dependencies {
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
-test {
-    useJUnitPlatform()
+// Settings the API tests read (karate-config.js). Each can be given as -DNAME=value.
+def karateSettings = ['LINKING_SERVICE_BASE_URL', 'LINKING_SIGNING_MODE', 'strictErrorChecks']
+
+// Base URL the API tests will call: -DLINKING_SERVICE_BASE_URL, then the environment variable,
+// then baseUrl in config/<karate.env>.json (same order as karate-config.js).
+def apiBaseUrl = {
+    def url = System.getProperty('LINKING_SERVICE_BASE_URL') ?: System.getenv('LINKING_SERVICE_BASE_URL')
+    if (url) return url
+    def env = System.getProperty('karate.env', 'local')
+    def config = file("src/test/resources/config/${env}.json")
+    return config.exists() ? new groovy.json.JsonSlurper().parse(config).baseUrl : null
+}
+
+// Shared setup for any task that runs the Karate features.
+def configureKarate = { Test task ->
+    task.useJUnitPlatform()
     // always re-run: the tests call a running service, so "up to date" would be misleading
-    outputs.upToDateWhen { false }
-    systemProperty 'karate.env', System.getProperty('karate.env', 'local')
-    systemProperty 'karate.tags', System.getProperty('karate.tags', '~@ignore ~@signature')
-    // settings that can be given as -DNAME=value (read in karate-config.js)
-    ['LINKING_SERVICE_BASE_URL', 'LINKING_SIGNING_MODE', 'strictErrorChecks'].each { name ->
+    task.outputs.upToDateWhen { false }
+    task.systemProperty 'karate.env', System.getProperty('karate.env', 'local')
+    task.systemProperty 'karate.tags', System.getProperty('karate.tags', '~@ignore ~@signature')
+    karateSettings.each { name ->
         if (System.getProperty(name) != null) {
-            systemProperty name, System.getProperty(name)
+            task.systemProperty name, System.getProperty(name)
         }
     }
-    testLogging {
+    task.testLogging {
         events 'passed', 'skipped', 'failed'
+    }
+}
+
+// `./gradlew build` / `./gradlew test`: no running service needed.
+// The Karate features need the linking service, so they are left out here and run by `apiTest`.
+// A run that names them (`--tests karate.KarateRunner`, as IntelliJ's green arrow does) still runs them.
+test {
+    configureKarate(it)
+    def runKarateHere = { !filter.commandLineIncludePatterns.isEmpty() }
+    doFirst {
+        if (!runKarateHere()) {
+            exclude 'karate/**'
+        }
+    }
+    // Nothing to run without the Karate features (no other tests yet): skip rather than run zero tests,
+    // which Gradle 9 treats as a failure. Tests added outside the karate package run as normal.
+    onlyIf('there are tests that need no service') {
+        runKarateHere() || !sourceSets.test.output.classesDirs.asFileTree.matching { exclude 'karate/**' }.isEmpty()
+    }
+}
+
+// `./gradlew apiTest`: runs the Karate features against the service. Not part of `build`.
+// Fails at once, with a clear message, if nothing answers at the base URL.
+tasks.register('apiTest', Test) {
+    description = 'Runs the Karate API tests against a running linking service.'
+    group = 'verification'
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    configureKarate(it)
+    filter { includeTestsMatching 'karate.KarateRunner' }
+    doFirst {
+        def url = apiBaseUrl()
+        def target = new URI(url)
+        def port = target.port != -1 ? target.port : (target.scheme == 'https' ? 443 : 80)
+        try {
+            new Socket().withCloseable { it.connect(new InetSocketAddress(target.host, port), 3000) }
+        } catch (IOException e) {
+            throw new GradleException("The linking service is not reachable at ${url} (${e.message}). " +
+                'Start it, or point the tests elsewhere with -DLINKING_SERVICE_BASE_URL=http://host:port.')
+        }
     }
 }
